@@ -21,6 +21,7 @@ session or two, `L` more.
 | **P2/M** | 61 (WoWLAN magic packet) | the driver and `s2idle` are there; the DTS lacks the hostwake — small board/PM fix |
 | **P3** | 60 (WoL Ethernet), 62 (IR wake / power-on) | both need a standby state plus a driver/DT feature; see `chantiers-reveil.md` |
 | **P3** | 3, 4, 10 (replay on the image + public audio doc), 12, 16, 17, 19, 21, 42 (`CONFIG_PSI`, costs a kernel), 44 (`mmc -110` / CMD0, optional), 45 (add-on icons), 46 (CEC kernel fix), 47 (WirePlumber abort: retest on 26.11, nothing to port), 54 (`sunxi-mdio` reads PHY ID 0), 55 (`dwmac-sun8i` in the example's `boot.kernelModules`), 57 (`CONFIG_KEXEC`), 59 (Transpeed PHY, blocked on a second unit), public diagnostics | deferred, or knowledge rather than code |
+| **P3/M** | 63 (H618 4K/10-bit: measure, then document or filter) | the kiosk output is capped at 1080p60 and no 4K stream has ever been measured; knowledge first, no visual gain on the current output |
 | **closed** | 6, 9, 11, 23, 26, 30, 31, 33, 34, 37, 38, 39, 43 (governor), 46 (layer workaround), 48 (watchdog), 50 (kiosk console), D1 | done |
 
 ## In scope
@@ -71,6 +72,7 @@ session or two, `L` more.
 | 60 | WoL Ethernet (`sunxi-gmac`) | not implemented: `get_wol`/`set_wol` are TODO and `suspend` powers off the MAC/PHY | program PMT + keep the AC300 PHY/PWM5 alive in `s2idle`; see `chantiers-reveil.md` |
 | 61 | WoWLAN (AIC8800) | driver advertises magic packet and `s2idle` exists; the vendor DTS has `wlan_hostwake` PG15 + `wakeup-source`, our `sdio_wifi` lacks it | add `hostwake`/`wakeup-source`, test `freeze` + magic packet |
 | 62 | IR wake / power-on | H96 vendor FDT has `s_cir` wakeup + the H96 code (`0x08/0xfb04`); vendor boot0 has super-standby/ARISC; mainline `sunxi-cir` disables IR and U-Boot has no IR driver | spike `sunxi-cir` wake + `freeze` |
+| 63 | 4K/10-bit decode on H618 (cedrus) | **not measured**: the layer only proves `CDVDVideoCodecDRMPRIME` on a 1080p sample (#11). The H618 VPU (cedrus, shared by the Zero 3, Transpeed and H96) is 4K-capable per the vendor, but no 4K Main10 stream has been tested, and `cma=256M` (board layer, #37) may not hold an uncompressed 4K P010 DPB. The kiosk output is capped at 1080p60 anyway: panfrost fails to probe (-110) and Kodi runs on llvmpipe | test a 4K Main10 stream on a reference board with Kodi/DRMPRIME, read `CmaFree`, dmesg and CPU; if it stalls, document the limit — a consumer kiosk can hide 4K/UHD/8K channels per host |
 
 ## Public add-ons example
 
