@@ -16,10 +16,17 @@ let
     {
       pkgs,
       extraConfig ? "",
+      # `profile` : "measured" = noyau de famille, série Armbian + patches
+      # vendor/board de cette couche. "spike" = noyau de banc pour un saut de
+      # version (7.3) : série Armbian seule, aucun patch vendor, un seul DTB.
+      # Les deux profils lisent le même `platforms.nix` nixbian ; seul
+      # l'apport local change.
+      profile ? "measured",
       ...
     }:
     let
       lib = pkgs.lib;
+      spike = profile == "spike";
       helpers = import (inputs.nixbian.outPath + "/metadata/nix/library.nix") { inherit pkgs; };
       platforms = import (inputs.nixbian.outPath + "/metadata/nix/families/sunxi64/platforms.nix");
       base = platforms."sunxi64-edge";
@@ -87,8 +94,9 @@ let
 
       # Union des configurations mesurées sur la H96 et la Transpeed. Le
       # `family_config.json` de nixbian apporte déjà CONFIG_SUN50I_H6_PRCM_PPU=y;
-      # ces lignes-ci sont l'Ethernet vendor et ses dépendances.
-      familyExtraConfig = ''
+      # ces lignes-ci sont l'Ethernet vendor et ses dépendances. Elles
+      # disparaissent avec les patches vendor en profil `spike`.
+      vendorExtraConfig = ''
         CONFIG_AC300_PHY=y
         CONFIG_XPOWERS_ACX00_PHY=m
         CONFIG_AW_GMAC=m
@@ -97,7 +105,13 @@ let
         CONFIG_DWMAC_SUN8I=m
         CONFIG_MODULE_ALLOW_BTF_MISMATCH=y
         CONFIG_PWM_SUNXI_ENHANCE=m
+      '';
 
+      # Ces symboles ne dépendent d'aucun patch vendor : ils restent dans le
+      # profil `spike`. Les bornes ASLR sont obligatoires (nixpkgs sort en 1
+      # sans message si `CONFIG_ARCH_MMAP_RND_BITS_MAX` manque), et `kexec`
+      # est l'étage 2 de l'installation des box sans slot SD.
+      genericExtraConfig = ''
         # ────────────────────────────────────────────────────────────────
         #  kexec — étage 2 de l'installation (nixos-anywhere)
         #
@@ -150,13 +164,19 @@ let
     let
       kernel = helpers.buildKernel {
         inherit meta;
-        extraConfig = familyExtraConfig + extraConfig;
-        extraPatches = localPatches ++ vendorPatches;
-        dtb_list = [
-          "allwinner/sun50i-h618-orangepi-zero3.dtb"
-          "allwinner/sun50i-h618-transpeed-8k618-t.dtb"
-          "allwinner/sun50i-h618-h96-max.dtb"
-        ];
+        extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
+        extraPatches = if spike then [ ] else localPatches ++ vendorPatches;
+        # En spike, les DTS Transpeed et H96 viennent des patches vendor
+        # laissés de côté : seul le DTB de la Zero 3 existe.
+        dtb_list =
+          if spike then
+            [ "allwinner/sun50i-h618-orangepi-zero3.dtb" ]
+          else
+            [
+              "allwinner/sun50i-h618-orangepi-zero3.dtb"
+              "allwinner/sun50i-h618-transpeed-8k618-t.dtb"
+              "allwinner/sun50i-h618-h96-max.dtb"
+            ];
         configMode = "armbian";
       };
     in
@@ -164,12 +184,15 @@ let
     // {
       # Le garde-fou HavenOS (`cedrus-vp9-guard.nix`) vérifie la présence des
       # patches VP9/fencing dans le noyau du kiosque. Sous le modèle B ils sont
-      # dans cette couche, donc on les expose ici.
+      # dans cette couche, donc on les expose ici. En spike, la série n'est
+      # pas portée : la liste est vide, et le garde-fou doit donc être
+      # suspendu sur une image de banc.
       passthru = (kernel.passthru or { }) // {
-        patches = localPatches ++ vendorPatches;
+        patches = if spike then [ ] else localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";
         platformKey = "sunxi64-edge";
         branch = base.branch or "linux-7.0.y";
+        inherit profile;
       };
     };
 in
@@ -182,8 +205,16 @@ in
     {
       pkgs,
       extraConfig ? "",
+      profile ? "measured",
     }:
-    familyKernel { inherit pkgs extraConfig; };
+    familyKernel { inherit pkgs extraConfig profile; };
+
+  # Noyau de banc 7.3 : série Armbian seule, sans patch vendor. Exposé comme
+  # dérivation pour que la CI puisse le construire sans passer par une image.
+  flake.packages.aarch64-linux.kernel-sunxi64-spike = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "spike";
+  };
 
   flake.nixosModules = {
     # Socle veille/réveil : contrat dans nixelec-common, la couche famille

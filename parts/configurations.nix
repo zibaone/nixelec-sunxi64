@@ -39,6 +39,26 @@
   flake.packages.aarch64-linux.orangepizero3-sd-image =
     self.nixosConfigurations.orangepizero3.config.system.build.sdImage;
 
+  # Banc 7.3 (gate G0) : même carte que `orangepizero3`, noyau `spike` —
+  # série Armbian 7.3 seule, sans les patches vendor 7.0. Image SD jetable,
+  # jamais déployée.
+  flake.nixosConfigurations."orangepizero3-7.3" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
+        # G2 (4K50 Main10) : un DPB P010 4K ne tient pas dans 256 Mio.
+        boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-7.3-sd-image" =
+    self.nixosConfigurations."orangepizero3-7.3".config.system.build.sdImage;
+
   flake.packages.aarch64-linux.transpeed-8k618-t-sd-image =
     self.nixosConfigurations.transpeed-8k618-t.config.system.build.sdImage;
 
