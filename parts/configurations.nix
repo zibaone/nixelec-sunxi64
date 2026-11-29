@@ -52,6 +52,12 @@
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
         # G2 (4K50 Main10) : un DPB P010 4K ne tient pas dans 256 Mio.
         boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        # Accès de secours du banc : la config nue n'hérite pas des clés de
+        # l'image kiosque, et `/etc/ssh/authorized_keys.d/root` disparaîtrait
+        # au premier boot — verrouillage sans console série.
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
       }
     ];
   };
