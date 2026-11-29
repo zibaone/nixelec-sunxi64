@@ -42,7 +42,7 @@
   # Banc 7.3 (gate G0) : même carte que `orangepizero3`, noyau `spike` —
   # série Armbian 7.3 seule, sans les patches vendor 7.0. Image SD jetable,
   # jamais déployée.
-  flake.nixosConfigurations."orangepizero3-7.3" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."orangepizero3-73" = inputs.nixpkgs.lib.nixosSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -62,8 +62,8 @@
     ];
   };
 
-  flake.packages.aarch64-linux."orangepizero3-7.3-sd-image" =
-    self.nixosConfigurations."orangepizero3-7.3".config.system.build.sdImage;
+  flake.packages.aarch64-linux."orangepizero3-73-sd-image" =
+    self.nixosConfigurations."orangepizero3-73".config.system.build.sdImage;
 
   flake.packages.aarch64-linux.transpeed-8k618-t-sd-image =
     self.nixosConfigurations.transpeed-8k618-t.config.system.build.sdImage;
