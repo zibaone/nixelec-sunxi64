@@ -18,6 +18,10 @@ on:
         description: "Nixpkgs revision to override (use the consumer's rev to align store paths)"
         type: string
         default: ""
+      spike-7.3:
+        description: "Spike 7.3 : noyau sunxi64-spike + image orangepizero3-7.3 (branche spike uniquement, banc)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -121,7 +125,10 @@ jobs:
 
   cache:
     name: Fill cache (aarch64)
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # Un dispatch « spike-7.3 » construit le noyau de banc, pas celui de la
+    # flotte : le noyau mesuré (7.0 patches vendor sur une plateforme 7.3) ne
+    # s'applique pas sur cette branche.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike-7.3
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     env:
@@ -605,6 +612,49 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: h96-max-h618-sd-image
+          path: result/sd-image/*.img*
+          if-no-files-found: error
+          retention-days: 14
+
+  # Banc 7.3 (gate G0) : un seul build noyau, sur runner ARM natif, jamais
+  # déployé. Le noyau est exposé comme dérivation propre pour que l'image ne
+  # soit pas le seul artefact vérifiable. Cachix n'est volontairement pas
+  # configuré : un noyau de banc n'a pas à entrer dans le cache de la flotte.
+  spike-7.3:
+    name: Spike 7.3 — noyau + image de banc (aarch64)
+    if: github.event_name == 'workflow_dispatch' && inputs.spike-7.3
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+            experimental-features = nix-command flakes
+            max-jobs = 4
+            cores = 0
+
+      - name: Build the 7.3 kernel (Armbian series only)
+        run: nix build -L .#packages.aarch64-linux.kernel-sunxi64-spike
+
+      - name: Build the bench SD image
+        run: nix build -L .#packages.aarch64-linux."orangepizero3-7.3-sd-image"
+
+      - name: Summary
+        run: |
+          {
+            echo "## Spike 7.3 — banc, jamais déployé"
+            echo "- noyau : $(nix eval --raw '.#nixosConfigurations."orangepizero3-7.3".config.boot.kernelPackages.kernel.version')"
+            echo "- drv noyau : $(nix eval --raw .#packages.aarch64-linux.kernel-sunxi64-spike.drvPath)"
+            echo "- cmdline : $(nix eval --json '.#nixosConfigurations."orangepizero3-7.3".config.boot.kernelParams')"
+            echo "- image : $(nix eval --raw '.#nixosConfigurations."orangepizero3-7.3".config.image.fileName')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: orangepizero3-7.3-sd-image
           path: result/sd-image/*.img*
           if-no-files-found: error
           retention-days: 14

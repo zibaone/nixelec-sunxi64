@@ -7,7 +7,10 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
 
     nixbian = {
-      url = "github:zibaone/nixbian";
+      # Spike 7.3 : la branche nixbian porte la plateforme sunxi64-edge sur
+      # linux-7.3.6 (Armbian v26.11.0-trunk.140). À remettre sur
+      # `github:zibaone/nixbian` (master) avant tout merge.
+      url = "github:zibaone/nixbian/spike/h618-7.3-4k";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
