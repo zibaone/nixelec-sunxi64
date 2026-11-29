@@ -617,18 +617,14 @@ jobs:
           retention-days: 14
 
   # Banc 7.3 (gate G0) : un seul build noyau, sur runner ARM natif, jamais
-  # déployé. Le noyau est exposé comme dérivation propre pour que l'image ne
-  # soit pas le seul artefact vérifiable. Le cache est poussé : un échec de
-  # l'étape image ne doit pas coûter une recompilation de 50 min.
+  # déployé. L'image embarque le noyau : une seule cible à construire, un seul
+  # artefact. Pas de cache : `CACHIX_SIGNING_KEY` est vide dans ce dépôt, donc
+  # un push signé est impossible (le cache refuse un narinfo non signé).
   spike73:
-    name: Spike 7.3 — noyau + image de banc (aarch64)
+    name: Spike 7.3 — image de banc (aarch64)
     if: github.event_name == 'workflow_dispatch' && inputs.spike73
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
-    env:
-      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      CACHIX_SIGNING_KEY: ${{ secrets.CACHIX_SIGNING_KEY }}
-      CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -640,37 +636,10 @@ jobs:
             max-jobs = 4
             cores = 0
 
-      - uses: cachix/cachix-action@v17
-        if: env.CACHIX_AUTH_TOKEN != ''
-        with:
-          name: ${{ env.CACHE }}
-          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
-          signingKey: ${{ env.CACHIX_SIGNING_KEY }}
-          skipPush: true
-
       # Un nom d'attribut contenant un point n'est pas adressable par `.#…`
       # (le point sépare les segments) : la sortie s'appelle orangepizero3-73.
-      - name: Build the 7.3 kernel (Armbian series only)
-        run: nix build --out-link result-kernel -L .#packages.aarch64-linux.kernel-sunxi64-spike
-
-      - name: Push the kernel if the secrets are there
-        if: always() && env.CACHIX_AUTH_TOKEN != ''
-        run: |
-          set -euo pipefail
-          [ -e result-kernel ] || exit 0
-          kernel=$(nix path-info .#packages.aarch64-linux.kernel-sunxi64-spike)
-          modules=$(nix path-info .#packages.aarch64-linux.kernel-sunxi64-spike.modules)
-          cachix push "$CACHE" "$kernel" "$modules"
-
-      - name: Build the bench SD image
+      - name: Build the bench SD image (kernel included)
         run: nix build --out-link result -L .#packages.aarch64-linux.orangepizero3-73-sd-image
-
-      - name: Push the image
-        if: env.CACHIX_AUTH_TOKEN != ''
-        run: |
-          set -euo pipefail
-          image=$(nix path-info .#packages.aarch64-linux.orangepizero3-73-sd-image)
-          cachix push "$CACHE" "$image"
 
       - name: Summary
         run: |
