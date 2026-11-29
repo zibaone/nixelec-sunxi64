@@ -246,15 +246,22 @@ jobs:
           # Nom de pin **stable** par rôle et rétention 14 jours. Un nom
           # unique par chemin laissait un pin « Forever » par run (29 pins en
           # cinq jours, cache à 108 % du quota) que rien ne venait retirer.
+          #
+          # Portée du nom : le noyau, les modules et le `-dev` sont le **même
+          # chemin** pour les trois cartes (mesuré) → préfixe de couche
+          # `sunxi64-`, qui survit à l'arrivée d'un H616. Les toplevels, eux,
+          # sont par carte : nom de carte.
           pin() {
             echo "pin $1 -> $2"
             cachix pin "$CACHE" "$1" "$2" --keep-days 14
           }
-          pin h96-kernel        "$h96_kernel"
-          pin h96-modules       "$h96_modules"
-          pin h96-toplevel      "$h96"
-          pin h96-toplevel-emmc "$h96_emmc"
-          pin kernel-dev        "$kernel_dev"
+          pin sunxi64-kernel      "$h96_kernel"      # commun aux trois cartes
+          pin sunxi64-modules     "$kernel_modules"  # idem
+          pin sunxi64-kernel-dev  "$kernel_dev"
+          pin zero3-toplevel      "$toplevel"
+          pin h96-toplevel        "$h96"
+          pin h96-toplevel-emmc   "$h96_emmc"
+          pin transpeed-toplevel  "$transpeed"
 
   image:
     name: SD image (aarch64)
