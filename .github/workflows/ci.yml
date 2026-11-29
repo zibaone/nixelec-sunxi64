@@ -18,7 +18,7 @@ on:
         description: "Nixpkgs revision to override (use the consumer's rev to align store paths)"
         type: string
         default: ""
-      spike-7.3:
+      spike73:
         description: "Spike 7.3 : noyau sunxi64-spike + image orangepizero3-7.3 (branche spike uniquement, banc)"
         type: boolean
         default: false
@@ -128,7 +128,7 @@ jobs:
     # Un dispatch « spike-7.3 » construit le noyau de banc, pas celui de la
     # flotte : le noyau mesuré (7.0 patches vendor sur une plateforme 7.3) ne
     # s'applique pas sur cette branche.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike-7.3
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike73
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     env:
@@ -620,9 +620,9 @@ jobs:
   # déployé. Le noyau est exposé comme dérivation propre pour que l'image ne
   # soit pas le seul artefact vérifiable. Cachix n'est volontairement pas
   # configuré : un noyau de banc n'a pas à entrer dans le cache de la flotte.
-  spike-7.3:
+  spike73:
     name: Spike 7.3 — noyau + image de banc (aarch64)
-    if: github.event_name == 'workflow_dispatch' && inputs.spike-7.3
+    if: github.event_name == 'workflow_dispatch' && inputs.spike73
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     steps:
