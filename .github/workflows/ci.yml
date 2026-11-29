@@ -127,14 +127,15 @@ jobs:
     env:
       NIXPKGS_REV: ${{ github.event.inputs.nixpkgs-rev }}
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      CACHIX_SIGNING_KEY: ${{ secrets.CACHIX_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Check cache credentials
         id: cache
         run: |
-          if [ -n "${CACHIX_AUTH_TOKEN:-}" ] && [ -n "${CACHIX_SIGNING_KEY:-}" ]; then
+          # Cache géré par Cachix : le seul secret requis est le jeton d'écriture,
+          # la signature est faite côté serveur.
+          if [ -n "${CACHIX_AUTH_TOKEN:-}" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -170,7 +171,6 @@ jobs:
         with:
           name: ${{ vars.CACHIX_CACHE || 'nixelec' }}
           authToken: ${{ env.CACHIX_AUTH_TOKEN }}
-          signingKey: ${{ env.CACHIX_SIGNING_KEY }}
           skipPush: true
 
       - name: Build toplevel, driver, and kernel.dev
@@ -264,7 +264,6 @@ jobs:
     env:
       NIXPKGS_REV: ${{ github.event.inputs.nixpkgs-rev }}
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      CACHIX_SIGNING_KEY: ${{ secrets.CACHIX_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
 
@@ -290,18 +289,17 @@ jobs:
             max-jobs = 4
             cores = 0
 
-      # Optional: create the Cachix cache and set both secrets. Without them,
-      # the job rebuilds the whole closure (slow).
+      # Cache Cachix géré (signature côté serveur) : seul le jeton d'écriture est
+      # requis. Sans lui, le job reconstruit toute la fermeture (lent).
       #
       # CACHIX_CACHE is a repository variable:
       #   - unset       -> nixelec.cachix.org
       #   - "<cache>"   -> that cache's substituter
       - uses: cachix/cachix-action@v17
-        if: env.CACHIX_AUTH_TOKEN != '' && env.CACHIX_SIGNING_KEY != ''
+        if: env.CACHIX_AUTH_TOKEN != ''
         with:
           name: ${{ vars.CACHIX_CACHE || 'nixelec' }}
           authToken: ${{ env.CACHIX_AUTH_TOKEN }}
-          signingKey: ${{ env.CACHIX_SIGNING_KEY }}
           # Explicit push below: the daemon would also upload the compiler and
           # sources used to build the image, which nobody needs, and reports
           # "Pushed" for paths that stayed 404.
@@ -347,7 +345,7 @@ jobs:
       # Push the system closure and the image explicitly, then verify both
       # narinfos. The toplevel closure is what a consumer actually reuses.
       - name: Push the system closure and image, verify narinfos
-        if: env.CACHIX_AUTH_TOKEN != '' && env.CACHIX_SIGNING_KEY != ''
+        if: env.CACHIX_AUTH_TOKEN != ''
         env:
           CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
         run: |
@@ -358,8 +356,9 @@ jobs:
           fi
           toplevel=$(nix path-info "${override[@]}" .#nixosConfigurations.orangepizero3.config.system.build.toplevel)
           image=$(nix path-info "${override[@]}" .#packages.aarch64-linux.orangepizero3-sd-image)
-          cachix push "$CACHE" "$toplevel" "$image"
-          for p in "$toplevel" "$image"; do
+          # L'image ne va pas au cache (quota) : elle part en artefact de run.
+          cachix push "$CACHE" "$toplevel"
+          for p in "$toplevel"; do
             h=$(basename "$p" | cut -c1-32)
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
             echo "$code  $(basename "$p")"
@@ -384,7 +383,6 @@ jobs:
     timeout-minutes: 300
     env:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      CACHIX_SIGNING_KEY: ${{ secrets.CACHIX_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
 
@@ -407,11 +405,10 @@ jobs:
             cores = 0
 
       - uses: cachix/cachix-action@v17
-        if: env.CACHIX_AUTH_TOKEN != '' && env.CACHIX_SIGNING_KEY != ''
+        if: env.CACHIX_AUTH_TOKEN != ''
         with:
           name: ${{ vars.CACHIX_CACHE || 'nixelec' }}
           authToken: ${{ env.CACHIX_AUTH_TOKEN }}
-          signingKey: ${{ env.CACHIX_SIGNING_KEY }}
           skipPush: true
 
       - name: Build the SD image
@@ -439,7 +436,7 @@ jobs:
       # isolé), le toplevel et l'image, puis on vérifie les narinfos — un
       # « Pushed » sans narinfo 200 ne sert à rien au consommateur.
       - name: Push kernel, kernel.dev, toplevel and image; verify narinfos
-        if: env.CACHIX_AUTH_TOKEN != '' && env.CACHIX_SIGNING_KEY != ''
+        if: env.CACHIX_AUTH_TOKEN != ''
         env:
           CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
         run: |
@@ -468,8 +465,9 @@ jobs:
           kernel_src=$(nix path-info "${override[@]}" "$cfg.boot.kernelPackages.kernel.src")
           toplevel=$(nix path-info "${override[@]}" "$cfg.system.build.toplevel")
           image=$(nix path-info "${override[@]}" "$cfg.system.build.sdImage")
-          cachix push "$CACHE" "$kernel" "$kernel_dev" "$kernel_src" "$toplevel" "$image"
-          for p in "$kernel" "$kernel_dev" "$kernel_src" "$toplevel" "$image"; do
+          # L'image ne va pas au cache (quota) : elle part en artefact de run.
+          cachix push "$CACHE" "$kernel" "$kernel_dev" "$kernel_src" "$toplevel"
+          for p in "$kernel" "$kernel_dev" "$kernel_src" "$toplevel"; do
             h=$(basename "$p" | cut -c1-32)
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
             echo "$code  $(basename "$p")"
@@ -503,7 +501,6 @@ jobs:
     timeout-minutes: 300
     env:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      CACHIX_SIGNING_KEY: ${{ secrets.CACHIX_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
 
@@ -526,11 +523,10 @@ jobs:
             cores = 0
 
       - uses: cachix/cachix-action@v17
-        if: env.CACHIX_AUTH_TOKEN != '' && env.CACHIX_SIGNING_KEY != ''
+        if: env.CACHIX_AUTH_TOKEN != ''
         with:
           name: ${{ vars.CACHIX_CACHE || 'nixelec' }}
           authToken: ${{ env.CACHIX_AUTH_TOKEN }}
-          signingKey: ${{ env.CACHIX_SIGNING_KEY }}
           skipPush: true
 
       - name: Build the SD image
@@ -562,7 +558,7 @@ jobs:
       # isolé), le toplevel et l'image, puis on vérifie les narinfos — un
       # « Pushed » sans narinfo 200 ne sert à rien au consommateur.
       - name: Push kernel, kernel.dev, toplevel and image; verify narinfos
-        if: env.CACHIX_AUTH_TOKEN != '' && env.CACHIX_SIGNING_KEY != ''
+        if: env.CACHIX_AUTH_TOKEN != ''
         env:
           CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
         run: |
@@ -585,8 +581,9 @@ jobs:
           kernel_src=$(nix path-info "${override[@]}" "$cfg.boot.kernelPackages.kernel.src")
           toplevel=$(nix path-info "${override[@]}" "$cfg.system.build.toplevel")
           image=$(nix path-info "${override[@]}" "$cfg.system.build.sdImage")
-          cachix push "$CACHE" "$kernel" "$kernel_dev" "$kernel_src" "$toplevel" "$image"
-          for p in "$kernel" "$kernel_dev" "$kernel_src" "$toplevel" "$image"; do
+          # L'image ne va pas au cache (quota) : elle part en artefact de run.
+          cachix push "$CACHE" "$kernel" "$kernel_dev" "$kernel_src" "$toplevel"
+          for p in "$kernel" "$kernel_dev" "$kernel_src" "$toplevel"; do
             h=$(basename "$p" | cut -c1-32)
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
             echo "$code  $(basename "$p")"
