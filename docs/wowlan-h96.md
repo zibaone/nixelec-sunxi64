@@ -173,6 +173,11 @@ que la source est ici une GPIO et non le bloc `s_cir`.
 sans ce drapeau le suspend du pilote renvoie `-EINVAL`). La prémisse « le DTS
 n'a pas `keep-power-in-suspend` » n'est plus vraie.
 
+Depuis le 2026-11-29 la Transpeed le porte aussi (`sunxi-7.0-veille/0005`) :
+sans la propriété, `mmc_sdio_suspend()` coupe la carte (WARN `sdio.c:1048`,
+`brcmf_ops_sdio_suspend: Failed to set pm_flags 1`) et le WiFi ne revient
+jamais au réveil — voir `chantiers-drivers-transpeed.md` §10 bis.
+
 Il manque la ligne de réveil. Le FDT vendor donne
 `wlan_hostwake = <&pio 6 15 …>` et son log de boot dit
 `wlan_hostwake gpio=207 assert=1` / `wakeup source is enabled` : gpio 207 =

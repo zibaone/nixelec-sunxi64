@@ -346,6 +346,45 @@ l'interface monte. La panique survient au début du trafic radio, pas au probe.
 **Coût** : élevé, et c'est le vrai blocage pour un kiosque sans câble. À
 traiter comme un chantier à part, pas comme une finition du portage Ethernet.
 
+## 10 bis. Veille : le WiFi SDIO est coupé faute de `keep-power-in-suspend`
+
+**Symptôme** : après une demande de veille, la carte reste hors ligne. Mesure
+du 2026-11-29 sur `transpeed-8k618-t-edge-kodi` :
+
+```
+11:20:31  systemd-logind: The system will suspend now!
+          PM: suspend entry (s2idle)
+11:20:33  brcmfmac: brcmf_ops_sdio_suspend: Failed to set pm_flags 1
+          brcmfmac: brcmf_fil_cmd_data: bus is down
+          WARNING: drivers/mmc/core/sdio.c:1048 at mmc_sdio_suspend
+          PM: suspend exit                       (la veille avorte en 2 s)
+11:21:28  wlan0: Lost carrier                    (definitif, 2 h 48 hors ligne)
+```
+
+**Cause** : la ligne 1048 de `drivers/mmc/core/sdio.c` est
+`WARN_ON(host->sdio_irqs && !mmc_card_keep_power(host))`. brcmfmac demande
+l'IRQ du module (donc `host->sdio_irqs` non nul) et le DTS amont
+(`sun50i-h618-transpeed-8k618-t.dts`) n'a pas `keep-power-in-suspend`, donc
+`mmc_sdio_suspend()` appelle `mmc_power_off()`. La carte est coupée et
+l'écriture `SLEEPCSR` du pilote part sur un bus mort ; la reprise ne réarme
+rien. La H96 échappe au défaut parce que son DTS (patch 0001 de
+`sunxi-7.0-h96-max`) porte la propriété depuis le 2026-11-26.
+
+**Correctif** : `sunxi-7.0-veille/0005`, deux lignes de DTS. Avec la
+propriété, `mmc_of_parse()` pose `MMC_PM_KEEP_POWER`, le WARN disparaît et
+`mmc_sdio_resume()` n'appelle ni `mmc_power_up()` ni `mmc_sdio_reinit_card()`.
+
+**Mesure après correctif** (5 cycles `rtcwake -m mem`, générations
+`bvg0n0vj…` puis `8fygw34w…`) : `PM: suspend entry/exit` sans WARN, sans
+`bus is down`. Au réveil, `Lost carrier` puis ré-association en 4 s, même
+adresse et ping OK — la re-association vient du regdom réappliqué par
+wpa_supplicant (`CTRL-EVENT-REGDOM-CHANGE init=USER alpha2=FR`), pas de l'AP.
+L'association n'est donc pas conservée ; c'est le lien qui l'est.
+
+**Reste ouvert** : conserver aussi la liaison (regdom stable en veille) ;
+le chien de garde réseau ; et le chantier 10 (panique sous trafic), même
+pilote, même suspicion sur `sunxi-mmc`.
+
 ## 11. WoL Ethernet (magic packet)
 
 **Symptôme** : `ethtool -s eth0 wol g` ne fait rien ; `get_wol` écrit
