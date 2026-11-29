@@ -17,11 +17,13 @@ session or two, `L` more.
 | **P2/M** | 1 (`ntp-after-wifi`) | functional gap on a cold boot |
 | **P2/S** | 51, 52 (RX checksum flag, stable MAC on the Transpeed) | the driver still advertises a verification it does not perform, and a random MAC per boot defeats any DHCP reservation |
 | **P2/M** | 53 (defer instead of load order), 56 (BTF root cause, nixbian) | both turn a working port into a robust one, and both are latent for other boards |
+| **P2/M** | 64 (DVFS and thermal throttling on the H616/H618) | the family module boots every board at 1.008 GHz with the DVFS initcall blacklisted, and the SoC has trips but no cooling-map: +40 to +50 % CPU is left on the floor and nothing throttles before the 110 °C shutdown |
 | **P2/L** | 58 (`brcmfmac` panic) — **closed 2026-11-16** by `045ad20` | the scan is measured 2.4/5 GHz; the panic was pre-`4219ece` |
 | **P2/M** | 61 (WoWLAN magic packet) | the driver and `s2idle` are there; the DTS lacks the hostwake — small board/PM fix |
 | **P3** | 60 (WoL Ethernet), 62 (IR wake / power-on) | both need a standby state plus a driver/DT feature; see `chantiers-reveil.md` |
 | **P3** | 3, 4, 10 (replay on the image + public audio doc), 12, 16, 17, 19, 21, 42 (`CONFIG_PSI`, costs a kernel), 44 (`mmc -110` / CMD0, optional), 45 (add-on icons), 46 (CEC kernel fix), 47 (WirePlumber abort: retest on 26.11, nothing to port), 54 (`sunxi-mdio` reads PHY ID 0), 55 (`dwmac-sun8i` in the example's `boot.kernelModules`), 57 (`CONFIG_KEXEC`), 59 (Transpeed PHY, blocked on a second unit), public diagnostics | deferred, or knowledge rather than code |
 | **P3/M** | 63 (H618 4K/10-bit: measure, then document or filter) | the kiosk output is capped at 1080p60 and no 4K stream has ever been measured; knowledge first, no visual gain on the current output |
+| **P3/M** | 65 (video-engine IOMMU: decode off the CMA wall) | it is what makes 4K and the 2 GiB boards fit without starving CMA; knowledge first, since the kiosk output is still capped at 1080p60 and no 4K stream has been decoded |
 | **closed** | 6, 9, 11, 23, 26, 30, 31, 33, 34, 37, 38, 39, 43 (governor), 46 (layer workaround), 48 (watchdog), 50 (kiosk console), D1 | done |
 
 ## In scope
@@ -73,6 +75,13 @@ session or two, `L` more.
 | 61 | WoWLAN (AIC8800) | driver advertises magic packet and `s2idle` exists; the vendor DTS has `wlan_hostwake` PG15 + `wakeup-source`, our `sdio_wifi` lacks it | add `hostwake`/`wakeup-source`, test `freeze` + magic packet |
 | 62 | IR wake / power-on | H96 vendor FDT has `s_cir` wakeup + the H96 code (`0x08/0xfb04`); vendor boot0 has super-standby/ARISC; mainline `sunxi-cir` disables IR and U-Boot has no IR driver | spike `sunxi-cir` wake + `freeze` |
 | 63 | 4K/10-bit decode on H618 (cedrus) | **not measured**: the layer only proves `CDVDVideoCodecDRMPRIME` on a 1080p sample (#11). The H618 VPU (cedrus, shared by the Zero 3, Transpeed and H96) is 4K-capable per the vendor, but no 4K Main10 stream has been tested, and `cma=256M` (board layer, #37) may not hold an uncompressed 4K P010 DPB. The kiosk output is capped at 1080p60 anyway: panfrost fails to probe (-110) and Kodi runs on llvmpipe | test a 4K Main10 stream on a reference board with Kodi/DRMPRIME, read `CmaFree`, dmesg and CPU; if it stalls, document the limit — a consumer kiosk can hide 4K/UHD/8K channels per host |
+| 64 | DVFS and thermal throttling on the H616/H618 | **not measured**: the family module boots with `initcall_blacklist=sun50i_cpufreq_init` and `cpufreq.default_governor=performance`, so the CPU stays at 1.008 GHz — the OPP switch goes through `ccu_helper_wait_for_lock` and reprograms a NULL tick device (measured on the Transpeed 2026-11-18: without the blacklist, Oops at `clockevents`/`timerqueue`, RCU stall or workqueue lockup depending on the race). The dtsi trips exist (60/70/110 °C) with no cooling-map, so nothing throttles between full speed and the 110 °C shutdown. 1.416/1.512 GHz is the mainline OPP ceiling, not a measurement. Plan: HavenOS `docs/plans/h618-efficacite-decodage.md` @ `4bf2873`, lot A | measure the grade and the temperature at idle and under load, fix the PLL wait, adopt Armbian 7.3's cooling-map, then gate on 20 boots and 10 min of load with T < 85 °C |
+| 65 | Video-engine IOMMU (decode without the CMA wall) | **not measured**: the family kernel is 7.0.14 and its VE node has no `iommus`, so every decode buffer is a CMA allocation (`cma=256M` on the three boards, #37); 1080p H.264/HEVC is proven (#11), 4K is not, and `CmaFree` fell to 2 MB of 128 MB during a 1080p film. Armbian's `sunxi-7.3` archive already carries the 7.4-rc backport (VE node with `iommus`, `ve_sram` and `sram_c`, plus the sunxi IOMMU driver); nothing has been booted on it. Same plan, lot B1 | boot a 7.3 kernel on a reference board, read `dmesg` for the IOMMU and `CmaFree` during a 4K run, and confirm 1080p H.264/HEVC is unchanged |
+
+Items **#63**, **#64** and **#65** are one sequence: #63 measures 4K, #65
+removes the CMA wall that 4K needs, #64 restores the CPU headroom the DVFS
+blacklist costs. All three come from the same execution plan (HavenOS
+`docs/plans/h618-efficacite-decodage.md` @ `4bf2873`).
 
 ## Public add-ons example
 
