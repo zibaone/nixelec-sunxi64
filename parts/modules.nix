@@ -162,10 +162,18 @@ let
       '';
     in
     let
+      # Armbian copie `patch/kernel/archive/sunxi-7.3/dt_64/*` dans l'arbre
+      # avant le build ; `buildKernel` de nixbian ne le fait pas. Un patch de
+      # la série 7.3 ajoute `#include "sun50i-h616-gpu-opp.dtsi"` dans le dtsi
+      # partagé zero2/zero3, donc le DTB Zero 3 ne compile pas sans ce fichier
+      # (mesuré en CI, run 46300409382). Correctif durable : collecter les
+      # overlays `dt_64/` dans nixbian.
+      spikePatches = [ "${patchDir}/sun50i-h616-gpu-opp-dtsi.patch" ];
+
       kernel = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
-        extraPatches = if spike then [ ] else localPatches ++ vendorPatches;
+        extraPatches = if spike then spikePatches else localPatches ++ vendorPatches;
         # En spike, les DTS Transpeed et H96 viennent des patches vendor
         # laissés de côté : seul le DTB de la Zero 3 existe.
         dtb_list =
@@ -188,7 +196,7 @@ let
       # pas portée : la liste est vide, et le garde-fou doit donc être
       # suspendu sur une image de banc.
       passthru = (kernel.passthru or { }) // {
-        patches = if spike then [ ] else localPatches ++ vendorPatches;
+        patches = if spike then spikePatches else localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";
         platformKey = "sunxi64-edge";
         branch = base.branch or "linux-7.0.y";
