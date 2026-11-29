@@ -1,0 +1,38 @@
+From: Hermes <hermes@local>
+Subject: [PATCH] arm64: dts: allwinner: h618: Transpeed garde le WiFi alimente en veille
+
+Le WiFi de cette carte est un BCM4334 sur mmc1 (SDIO) et brcmfmac demande
+l'IRQ du module, donc `host->sdio_irqs` n'est pas nul. Sans
+`keep-power-in-suspend`, mmc_sdio_suspend() leve
+`WARN_ON(host->sdio_irqs && !mmc_card_keep_power(host))` (sdio.c:1048) puis
+appelle mmc_power_off() : le chip est coupe, l'ecriture SLEEPCSR de brcmfmac
+part sur un bus mort (`Failed to set pm_flags 1`, `bus is down`) et la
+reprise ne re-associe plus (`Lost carrier`).
+
+Le DTS H96 porte deja la propriete depuis le 2026-11-26, pour la meme raison
+(docs/wowlan-h96.md section 6 : sans elle le suspend du pilote echoue) ; la
+Transpeed, dont le DTS est amont, ne l'avait pas.
+
+Mesure du 2026-11-29 sur transpeed-8k618-t-edge-kodi : veille demandee a
+11:20:31, avertissement a 11:20:33, porteuse perdue a 11:21:28 et jamais
+retrouvee jusqu'au reboot (2 h 48 hors ligne) ; l'ecran d'informations de
+Kodi restait sur "Busy", son CSysInfoJob etant bloque sur le reseau mort.
+
+Avec la propriete, mmc_sdio_resume() se contente de rendre les IRQ SDIO :
+ni mmc_power_up() ni mmc_sdio_reinit_card(), donc l'association de
+wpa_supplicant survit a la veille. Contrepartie : le chip consomme en veille.
+
+A mesurer : trois cycles `systemctl suspend` puis `iw dev wlan0 link` et un
+ping. Sans avertissement au journal et avec la porteuse revenue, le
+rechargement du pilote au resume (workaround AIC8800) reste inutile ici.
+
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-transpeed-8k618-t.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-transpeed-8k618-t.dts
+@@ -91,6 +91,7 @@
+ 	vqmmc-supply = <&reg_aldo1>;
+ 	mmc-pwrseq = <&wifi_pwrseq>;
+ 	bus-width = <4>;
++	keep-power-in-suspend;
+ 	non-removable;
+ 	status = "okay";
