@@ -625,6 +625,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.spike73
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - orangepizero3-73
+          - transpeed-73
     steps:
       - uses: actions/checkout@v7
 
@@ -637,23 +643,26 @@ jobs:
             cores = 0
 
       # Un nom d'attribut contenant un point n'est pas adressable par `.#…`
-      # (le point sépare les segments) : la sortie s'appelle orangepizero3-73.
+      # (le point sépare les segments) : les sorties s'appellent -73.
+      # Deux cibles : la Zero 3 (banc) et la Transpeed (DTS déjà dans 7.3).
+      # Le H96 n'est pas dans la matrice : son DTS est un patch board nixelec
+      # (`sunxi-7.0-h96-max`) que le profil spike n'applique pas encore.
       - name: Build the bench SD image (kernel included)
-        run: nix build --out-link result -L .#packages.aarch64-linux.orangepizero3-73-sd-image
+        run: nix build --out-link result -L .#packages.aarch64-linux.${{ matrix.target }}-sd-image
 
       - name: Summary
         run: |
           {
-            echo "## Spike 7.3 — banc, jamais déployé"
-            echo "- noyau : $(nix eval --raw .#nixosConfigurations.orangepizero3-73.config.boot.kernelPackages.kernel.version)"
+            echo "## Spike 7.3 — ${{ matrix.target }} — banc, jamais déployé"
+            echo "- noyau : $(nix eval --raw .#nixosConfigurations.${{ matrix.target }}.config.boot.kernelPackages.kernel.version)"
             echo "- drv noyau : $(nix eval --raw .#packages.aarch64-linux.kernel-sunxi64-spike.drvPath)"
-            echo "- cmdline : $(nix eval --json .#nixosConfigurations.orangepizero3-73.config.boot.kernelParams)"
-            echo "- image : $(nix eval --raw .#nixosConfigurations.orangepizero3-73.config.image.fileName)"
+            echo "- cmdline : $(nix eval --json .#nixosConfigurations.${{ matrix.target }}.config.boot.kernelParams)"
+            echo "- image : $(nix eval --raw .#nixosConfigurations.${{ matrix.target }}.config.image.fileName)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: orangepizero3-73-sd-image
+          name: ${{ matrix.target }}-sd-image
           path: result/sd-image/*.img*
           if-no-files-found: error
           retention-days: 14

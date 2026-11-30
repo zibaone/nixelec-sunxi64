@@ -62,6 +62,30 @@
     ];
   };
 
+  # Banc 7.3 sur la Transpeed 8K618-T : son DTS est déjà dans l'arbre
+  # Armbian `sunxi-7.3` (`sun50i-h618-transpeed-8k618-t.dts`), donc aucune
+  # patch board à porter — contrairement au H96, dont le DTS est un patch
+  # nixelec `sunxi-7.0-h96-max` absent du profil spike.
+  flake.nixosConfigurations."transpeed-73" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.transpeed-8k618-t
+      self.nixosModules.wifi-client
+      self.nixosModules.sd-image
+      ../examples/transpeed-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
+        boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."transpeed-73-sd-image" =
+    self.nixosConfigurations."transpeed-73".config.system.build.sdImage;
+
   flake.packages.aarch64-linux."orangepizero3-73-sd-image" =
     self.nixosConfigurations."orangepizero3-73".config.system.build.sdImage;
 
