@@ -22,6 +22,12 @@ let
       # Les deux profils lisent le même `platforms.nix` nixbian ; seul
       # l'apport local change.
       profile ? "measured",
+      # Cibles board autres que la Zero 3. Le profil `spike` ne produit que
+      # le DTB de la Zero 3 : une box (Transpeed, H96) a besoin du sien, et
+      # le H96 du patch board qui le crée — sans quoi l'image se construit
+      # sans DTB et le système échoue au moment de l'installer.
+      boardPatches ? [ ],
+      boardDtbs ? [ ],
       ...
     }:
     let
@@ -183,12 +189,13 @@ let
       kernel = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
-        extraPatches = if spike then spikePatches else localPatches ++ vendorPatches;
-        # En spike, les DTS Transpeed et H96 viennent des patches vendor
-        # laissés de côté : seul le DTB de la Zero 3 existe.
+        extraPatches = if spike then boardPatches ++ spikePatches else localPatches ++ vendorPatches;
+        # En spike, les DTS Transpeed et H96 ne viennent pas des patches
+        # vendor laissés de côté : ils sont demandés explicitement par la
+        # cible (boardDtbs), sinon l'image est construite sans DTB.
         dtb_list =
           if spike then
-            [ "allwinner/sun50i-h618-orangepi-zero3.dtb" ]
+            [ "allwinner/sun50i-h618-orangepi-zero3.dtb" ] ++ boardDtbs
           else
             [
               "allwinner/sun50i-h618-orangepi-zero3.dtb"
@@ -232,6 +239,25 @@ in
   flake.packages.aarch64-linux.kernel-sunxi64-spike = familyKernel {
     pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
     profile = "spike";
+  };
+
+  # Variantes par cible : changer le DTB change la dérivation, donc chacune a
+  # la sienne. La Transpeed a son DTS dans l'arbre 7.3 ; le H96 non — son DTS
+  # est un patch board de cette couche (`sunxi-7.0-h96-max`), vérifié
+  # s'appliquer sans rejet sur 7.3.6 + 743 patchs Armbian.
+  flake.packages.aarch64-linux.kernel-sunxi64-spike-transpeed = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "spike";
+    boardDtbs = [ "allwinner/sun50i-h618-transpeed-8k618-t.dtb" ];
+  };
+
+  flake.packages.aarch64-linux.kernel-sunxi64-spike-h96 = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "spike";
+    boardPatches = [
+      ../patches/kernel/sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch
+    ];
+    boardDtbs = [ "allwinner/sun50i-h618-h96-max.dtb" ];
   };
 
   flake.nixosModules = {

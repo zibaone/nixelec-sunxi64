@@ -631,6 +631,7 @@ jobs:
         target:
           - orangepizero3-73
           - transpeed-73
+          - h96-max-618-73
     steps:
       - uses: actions/checkout@v7
 
@@ -644,9 +645,10 @@ jobs:
 
       # Un nom d'attribut contenant un point n'est pas adressable par `.#…`
       # (le point sépare les segments) : les sorties s'appellent -73.
-      # Deux cibles : la Zero 3 (banc) et la Transpeed (DTS déjà dans 7.3).
-      # Le H96 n'est pas dans la matrice : son DTS est un patch board nixelec
-      # (`sunxi-7.0-h96-max`) que le profil spike n'applique pas encore.
+      # Trois cibles, chacune avec son noyau (le DTB change la dérivation) :
+      # Zero 3 (banc), Transpeed (DTS dans 7.3) et H96 (DTS apporté par un
+      # patch board). Le noyau H96 ne porte pas les patches Ethernet vendor :
+      # son image boote sans réseau, elle prouve le DTS sur 7.3.
       - name: Build the bench SD image (kernel included)
         run: nix build --out-link result -L .#packages.aarch64-linux.${{ matrix.target }}-sd-image
 

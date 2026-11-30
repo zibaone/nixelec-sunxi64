@@ -74,7 +74,7 @@
       self.nixosModules.sd-image
       ../examples/transpeed-base.nix
       {
-        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-transpeed;
         boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
         users.users.root.openssh.authorizedKeys.keys = [
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
@@ -85,6 +85,32 @@
 
   flake.packages.aarch64-linux."transpeed-73-sd-image" =
     self.nixosConfigurations."transpeed-73".config.system.build.sdImage;
+
+  # Banc 7.3 sur la H96 Max H618. La box n'a pas de slot SD : l'image ne sert
+  # pas à flasher mais à transporter la closure vers l'eMMC. Son DTS n'existe
+  # pas dans l'arbre 7.3, il vient du patch board `sunxi-7.0-h96-max`, que
+  # `kernel-sunxi64-spike-h96` applique.
+  # Limite assumée : le profil spike ne porte pas les patches Ethernet vendor
+  # (AC300/EMAC1), donc cette image boote sans réseau — elle prouve le DTS sur
+  # 7.3, elle ne rend pas la box pilotable à distance.
+  flake.nixosConfigurations."h96-max-618-73" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.h96-max-h618
+      self.nixosModules.sd-image
+      ../examples/h96-max-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-h96;
+        boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."h96-max-618-73-sd-image" =
+    self.nixosConfigurations."h96-max-618-73".config.system.build.sdImage;
 
   flake.packages.aarch64-linux."orangepizero3-73-sd-image" =
     self.nixosConfigurations."orangepizero3-73".config.system.build.sdImage;
