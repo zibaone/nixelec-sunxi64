@@ -216,6 +216,10 @@ let
         "sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch"
         "sunxi-7.0-board-audio/0001-arm64-dts-sun50i-h618-h96-max-enable-hdmi-audio.patch"
         "sunxi-7.0-board-audio/0002-arm64-dts-sun50i-h618-transpeed-enable-hdmi-audio.patch"
+        # Le backport AIC8800 a disparu de la série Armbian 7.3 : sans lui, le
+        # câblage kbuild ci-dessous pointe un Kconfig absent et `oldconfig`
+        # tombe (CI 46513316307). Voir `aic8800-7.3/README.md`.
+        "aic8800-7.3/3401-net-wireless-backport-aic8800-sdio-v2025_0926_91c9dae5-mm2.patch"
         "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"

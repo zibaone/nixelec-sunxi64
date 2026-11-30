@@ -132,7 +132,11 @@ jobs:
     # Un dispatch « spike-7.3 » construit le noyau de banc, pas celui de la
     # flotte : le noyau mesuré (7.0 patches vendor sur une plateforme 7.3) ne
     # s'applique pas sur cette branche.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike73
+    # Même raison pour un dispatch « media-kernel » : ce job commence par les
+    # toplevels, qui utilisent le profil `measured` et tombent donc sur les
+    # patches Ethernet 7.0 déjà upstream (CI 46512518521). Le noyau média a son
+    # propre job.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike73 && !inputs.media-kernel
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     env:
