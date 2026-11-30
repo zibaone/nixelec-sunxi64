@@ -318,11 +318,14 @@ jobs:
           if [ -n "${NIXPKGS_REV:-}" ]; then
             override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}")
           fi
-          # `out` et `modules` : le toplevel tire le premier, un kiosque monte
-          # `/lib/modules` depuis le second, et les deux sont poussés au cache.
+          # `out`, `modules` et le toplevel du banc `orangepizero3-media` : le
+          # toplevel tire le premier, un kiosque monte `/lib/modules` depuis le
+          # second, et le troisième est ce qu'on installe sur la carte pour
+          # mesurer les plans VI sans reconstruire de système sous émulation.
           nix build "${override[@]}" -L --print-out-paths \
             .#packages.aarch64-linux.kernel-sunxi64-media \
-            .#packages.aarch64-linux.kernel-sunxi64-media.modules > /tmp/kernel-media.paths
+            .#packages.aarch64-linux.kernel-sunxi64-media.modules \
+            .#packages.aarch64-linux.orangepizero3-media-toplevel > /tmp/kernel-media.paths
           cat /tmp/kernel-media.paths
 
       - name: Push to the cache

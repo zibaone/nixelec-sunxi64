@@ -70,6 +70,31 @@
     ];
   };
 
+  # Banc avec le noyau `media` (celui que visera le kiosque 4K) : même base que
+  # `orangepizero3-73`, seul le noyau change. Sert à mesurer les plans VI et
+  # l'AFBC sans toucher au banc de référence, qui garde le noyau spike.
+  flake.nixosConfigurations."orangepizero3-media" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-media;
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-media-toplevel" =
+    self.nixosConfigurations."orangepizero3-media".config.system.build.toplevel;
+
   # Banc 7.3 sur la Transpeed 8K618-T : son DTS est déjà dans l'arbre
   # Armbian `sunxi-7.3` (`sun50i-h618-transpeed-8k618-t.dts`), donc aucune
   # patch board à porter — contrairement au H96, dont le DTS est un patch
