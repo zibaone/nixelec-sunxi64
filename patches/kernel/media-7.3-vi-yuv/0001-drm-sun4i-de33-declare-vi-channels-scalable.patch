@@ -1,0 +1,46 @@
+From: nixelec <nixelec@localhost>
+Subject: [PATCH] drm/sun4i: de33: declare the VI channels scalable on H616
+
+`sun50i_h616_planes_quirks` leaves `scaler_mask = 0`, so
+`sun8i_vi_layer_init_one()` takes the `de3_no_yuv_formats` branch and the
+three VI channels only advertise RGB formats. No NV12/YUV420/P010 plane
+exists on the DRM side: `FindVideoPlane()` in Kodi never matches, the
+`drm_prime` renderer is not registered, and video goes through GL
+composition — which is why a 4K 10-bit AFBC buffer decodes at 46 img/s
+and still shows a black screen.
+
+Measured on the bench (7.3.6 + media series, Orange Pi Zero 3):
+`modetest -M sun4i-drm -p` lists six planes, all RGB-only, and
+`/sys/kernel/debug/dri/0/state` names them `plane-0` .. `plane-5`.
+
+The scaler cannot simply be skipped for those formats: the driver enables
+it whenever a format is subsampled, even at 1:1 ("Scaler must be enabled
+for subsampled formats, so it scales chroma to same size as luma"). The
+fix is therefore to let the channels that do carry a VI channel declare
+their scaler, which is what the comment above this table already claims
+about the hardware — not to bypass the format gate, which would produce
+wrong chroma instead of an image.
+
+The TODO stays: the DE33 scaler path is unproven, and this patch is the
+experiment that proves or disproves it. If it does not hold, the fallback
+is to implement the DE33 scaler (the VI scaler code exists, its register
+layout for DE33 is what is missing).
+
+--- a/drivers/gpu/drm/sun4i/sun50i_planes.c
++++ b/drivers/gpu/drm/sun4i/sun50i_planes.c
+@@ -33,8 +33,14 @@
+ 		/*
+ 		 * TODO: All planes support scaling, but driver needs
+ 		 * improvements to properly support it.
++		 *
++		 * The three VI channels (0..2) are declared scalable so that
++		 * sun8i_vi_layer_init_one() exposes the YUV format list and the
++		 * scaler, which is required even at 1:1 for subsampled formats.
++		 * Without it no video plane exists at all (measured 2026-11-30:
++		 * six planes, all RGB-only).
+ 		 */
+-		.scaler_mask    = 0,
++		.scaler_mask	= 0x7,
+ 		.scanline_yuv	= 4096,
+ 	},
+ };

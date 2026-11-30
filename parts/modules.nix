@@ -231,6 +231,15 @@ let
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
       ];
 
+      # Plans VI DE33 : sans `scaler_mask`, `sun8i_vi_layer_init_one` ne prend
+      # que la liste RGB et aucun plan NV12/P010 n'existe côté DRM — Kodi ne
+      # peut alors pas utiliser le plan vidéo (mesuré le 2026-11-30 : six
+      # plans, tous RGB). Ce patch est l'expérience qui valide ou invalide le
+      # scaler DE33 ; voir son en-tête.
+      viYuvPatches = [
+        "${patchDir}/media-7.3-vi-yuv/0001-drm-sun4i-de33-declare-vi-channels-scalable.patch"
+      ];
+
       kernel = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
@@ -238,7 +247,7 @@ let
           if spike then
             boardPatches ++ spikePatches
           else if media then
-            mediaVendorPatches ++ spikePatches
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches
           else
             localPatches ++ vendorPatches;
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
@@ -268,7 +277,7 @@ let
           if spike then
             spikePatches
           else if media then
-            mediaVendorPatches ++ spikePatches
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches
           else
             localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";
