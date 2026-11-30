@@ -51,7 +51,12 @@
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
         # G2 (4K50 Main10) : un DPB P010 4K ne tient pas dans 256 Mio.
-        boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        # `mkAfter` et non `mkForce` : forcer la liste remplaçait tous les
+        # paramètres hérités, y compris `console=ttyS0` — l'entrée extlinux
+        # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
+        # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
+        # reste et impose quand même cma=512M, qui passe en dernier.
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [ "console=ttyS0,115200" "cma=512M" ];
         # Accès de secours du banc : la config nue n'hérite pas des clés de
         # l'image kiosque, et `/etc/ssh/authorized_keys.d/root` disparaîtrait
         # au premier boot — verrouillage sans console série.
@@ -75,7 +80,12 @@
       ../examples/transpeed-base.nix
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-transpeed;
-        boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        # `mkAfter` et non `mkForce` : forcer la liste remplaçait tous les
+        # paramètres hérités, y compris `console=ttyS0` — l'entrée extlinux
+        # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
+        # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
+        # reste et impose quand même cma=512M, qui passe en dernier.
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [ "console=ttyS0,115200" "cma=512M" ];
         # Banc : console série en accès de secours, comme la cible H96.
         systemd.services."serial-getty@ttyS0".enable = true;
         services.getty.autologinUser = "root";
@@ -101,10 +111,26 @@
     modules = [
       self.nixosModules.h96-max-h618
       self.nixosModules.sd-image
+      # La box n'a pas de slot SD : la racine est la eMMC, étiquetée
+      # `nixelec-h96` (c'est ce que porte son système 7.0). `sd-image` déclare
+      # `root=LABEL=nixos`, donc on impose la bonne étiquette en dernier — le
+      # noyau retient le dernier `root=`. Sans ça l'initrd cherche une carte SD
+      # inexistante et la box panique (mesuré le 2026-11-30, silencieusement
+      # parce que `console=` avait sauté avec).
+      self.nixosModules.mac-from-sid
       ../examples/h96-max-base.nix
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-h96;
-        boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        # `mkAfter` et non `mkForce` : forcer la liste remplaçait tous les
+        # paramètres hérités, y compris `console=ttyS0` — l'entrée extlinux
+        # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
+        # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
+        # reste et impose quand même cma=512M, qui passe en dernier.
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "root=LABEL=nixelec-h96"
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
         # Banc sans écran : la console série est le seul accès quand le réseau
         # ne monte pas. Sans getty, le boot finit dans le silence et la box est
         # perdue jusqu'au cycle d'alimentation (mesuré le 2026-11-30).
