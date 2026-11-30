@@ -249,6 +249,12 @@ in
     pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
     profile = "spike";
     boardDtbs = [ "allwinner/sun50i-h618-transpeed-8k618-t.dtb" ];
+    # Ethernet : le DTS 7.3 n'a aucun nœud `emac1`. Deux patchs, dans l'ordre —
+    # le second référence `ac300_pwm_clk` et `ephy_calib`, créés par le premier.
+    boardPatches = [
+      ../patches/kernel/spike-7.3-transpeed-eth/0001-arm64-dts-h616-emac1-ac300.patch
+      ../patches/kernel/spike-7.3-transpeed-eth/0002-arm64-dts-h616-transpeed-sunxi-gmac-7.3.patch
+    ];
   };
 
   flake.packages.aarch64-linux.kernel-sunxi64-spike-h96 = familyKernel {

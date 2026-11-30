@@ -1,0 +1,75 @@
+From: Hermes <hermes@local>
+Subject: [PATCH] arm64: dts: allwinner: h618: Ethernet vendor de la Transpeed sur 7.3
+
+Rebase du bloc `&emac1` vendor (+ bus MDIO et PHY AC300) de la série 7.0 sur
+le DTS 7.3. Le bloc lui-même est inchangé : ce sont ses lignes de contexte
+qui ne collaient plus, la fin du DTS ayant bougé (`&usbphy`).
+
+Dépend de `0001-arm64-dts-h616-emac1-ac300.patch`, qui crée les labels
+`ac300_pwm_clk` et `ephy_calib` référencés ici — sans lui, dtc échoue sur
+« Reference to non-existent node or label ».
+
+Vérifié : cpp + dtc 1.7.2 produisent un DTB de 34 796 octets contenant
+`sunxi-gmac`, `sunxi-mdio`, `ac300-ephy` et `phy-mode = "rmii"`.
+
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-transpeed-8k618-t.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-transpeed-8k618-t.dts
+@@ -297,3 +297,57 @@
+ 		nvmem-cell-names = "calibration";
+ 	};
+ };
++
++
++/* Ethernet : mode vendor `sunxi-gmac` (pilote hors arbre, packages/sunxi-gmac).
++ *
++ * Le MAC est celui du vendor et le PHY est declare sur un noeud MDIO separe :
++ * le driver vendor ne cree pas de bus MDIO (`sunxi-mdio` le fait) et n'appelle
++ * pas of_platform_populate, donc un noeud enfant de `emac1` ne serait jamais
++ * probe.
++ *
++ * Deux proprietes mesurees sur cette carte (docs/etude-portage-sunxi-gmac.md) :
++ *  - allwinner,syscfg-value = <0x3fe1> : la logique du BSP ecrit 0x5bfe0, ce
++ *    qui coupe l'EPHY (PHY muet, phy_poll_reset -110) ;
++ *  - allwinner,no-crc-check : le MAC compte 7 octets de preambule dans la
++ *    longueur de trame, donc le CRC de chaque trame est faux alors que les
++ *    donnees sont saines.
++ */
++&emac1 {
++	compatible = "allwinner,sunxi-gmac";
++	reg = <0x05030000 0x10000>, <0x03000034 0x4>;
++	interrupts = <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
++	interrupt-names = "gmacirq";
++	clocks = <&ccu CLK_BUS_EMAC1>;
++	clock-names = "gmac";
++	pinctrl-names = "default";
++	pinctrl-0 = <&rmii_pins>;
++	phy-mode = "rmii";
++	phy-handle = <&ac300_ephy_v>;
++	tx-delay = <7>;
++	rx-delay = <31>;
++	allwinner,syscfg-value = <0x3fe1>;
++	allwinner,no-crc-check;
++	status = "okay";
++};
++
++&{/soc} {
++	ac300_mdio_v: mdio@5030048 {
++		compatible = "allwinner,sunxi-mdio";
++		reg = <0x05030048 0x8>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		status = "okay";
++
++		ac300_ephy_v: ethernet-phy@0 {
++			compatible = "allwinner,sun50i-h618-ac300-ephy",
++				     "ethernet-phy-id0044.1400",
++				     "ethernet-phy-ieee802.3-c22";
++			reg = <0>;
++			clocks = <&ccu CLK_EMAC_25M>, <&ac300_pwm_clk>;
++			clock-names = "ephy", "pwm";
++			nvmem-cells = <&ephy_calib>;
++			nvmem-cell-names = "calibration";
++		};
++	};
++};
