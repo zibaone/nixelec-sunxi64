@@ -51,6 +51,16 @@ let
 
       patchDir = ../patches/kernel;
 
+      # Série média H616/H618 (VP9, P010 10 bits, DI300, VC-1, correctifs
+      # cedrus), rebasée sur 7.3.6 + série Armbian. L'ordre vient du fichier
+      # `series` : les thèmes en dépendent (VP9 avant P010, etc.). Vérifié
+      # appliquer sans rejet ni fuzz sur la base Armbian 743 patchs.
+      mediaPatches = map (rel: "${patchDir}/media-7.3/${rel}") (
+        builtins.filter (l: l != "") (
+          lib.splitString "\n" (builtins.readFile "${patchDir}/media-7.3/series")
+        )
+      );
+
       # Patches venus de l'ancien export nixbian : ils ne sont pas Armbian.
       # L'ordre compte : l'AIC8800 patch suit le backport 3401 de la série
       # Armbian, et les DTS H96/Transpeed arrivent après les patches Ethernet.
@@ -168,7 +178,7 @@ let
       # partagé zero2/zero3, donc le DTB Zero 3 ne compile pas sans ce fichier
       # (mesuré en CI, run 46300409382). Correctif durable : collecter les
       # overlays `dt_64/` dans nixbian.
-      spikePatches = [ "${patchDir}/sun50i-h616-gpu-opp-dtsi.patch" ];
+      spikePatches = [ "${patchDir}/sun50i-h616-gpu-opp-dtsi.patch" ] ++ mediaPatches;
 
       kernel = helpers.buildKernel {
         inherit meta;
