@@ -56,7 +56,10 @@
         # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
         # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
         # reste et impose quand même cma=512M, qui passe en dernier.
-        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [ "console=ttyS0,115200" "cma=512M" ];
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
         # Accès de secours du banc : la config nue n'hérite pas des clés de
         # l'image kiosque, et `/etc/ssh/authorized_keys.d/root` disparaîtrait
         # au premier boot — verrouillage sans console série.
@@ -85,7 +88,10 @@
         # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
         # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
         # reste et impose quand même cma=512M, qui passe en dernier.
-        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [ "console=ttyS0,115200" "cma=512M" ];
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
         # Le chargeur de ces box ne sait pas décompresser un initrd zstd :
         # `booti` répond « Wrong Ramdisk Image Format » et une entrée extlinux
         # ne démarre jamais (mesuré sur la H96 le 2026-11-30 ; le système 7.0
