@@ -98,6 +98,13 @@
         # qui bootait avait, lui, un initrd gzip). NixOS compresse en zstd par
         # défaut : on force gzip pour cette famille.
         boot.initrd.compressor = "gzip";
+        # Banc sans Kodi ni écran : les services du kiosque hérités de la base
+        # attendent 180 s le JSON-RPC de Kodi puis échouent, ce qui retarde
+        # `multi-user.target` de trois minutes à chaque boot (mesuré le
+        # 2026-11-30). Ils n'ont rien à faire sur un banc.
+        systemd.services.kodi-addons.enable = false;
+        systemd.services.kodi-settings.enable = false;
+        systemd.services.kodi-cec-defaults.enable = false;
         # Banc : console série en accès de secours, comme la cible H96.
         systemd.services."serial-getty@ttyS0".enable = true;
         services.getty.autologinUser = "root";
@@ -148,6 +155,13 @@
         # (mesuré le 2026-11-30 ; le système 7.0 qui bootait avait un initrd
         # gzip). NixOS compresse en zstd par défaut : on force gzip ici.
         boot.initrd.compressor = "gzip";
+        # Banc sans Kodi ni écran : les services du kiosque hérités de
+        # `h96-max-base.nix` attendent 180 s le JSON-RPC de Kodi puis échouent,
+        # ce qui retarde `multi-user.target` de trois minutes à chaque boot
+        # (mesuré le 2026-11-30). Ils n'ont rien à faire sur un banc.
+        systemd.services.kodi-addons.enable = false;
+        systemd.services.kodi-settings.enable = false;
+        systemd.services.kodi-cec-defaults.enable = false;
         # Banc sans écran : la console série est le seul accès quand le réseau
         # ne monte pas. Sans getty, le boot finit dans le silence et la box est
         # perdue jusqu'au cycle d'alimentation (mesuré le 2026-11-30).
