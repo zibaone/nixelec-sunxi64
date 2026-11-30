@@ -22,6 +22,10 @@ on:
         description: "Spike 7.3 : noyau sunxi64-spike + image orangepizero3-7.3 (branche spike uniquement, banc)"
         type: boolean
         default: false
+      media-kernel:
+        description: "Noyau du kiosque 4K (profil media : 7.3.6 + série média) — construction et push cache, sans image"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -241,15 +245,10 @@ jobs:
           # store (« is not valid »). Les autres entrées sortent de fermetures
           # déjà construites plus haut.
           uboot_netboot=$(nix build --no-link --print-out-paths "${override[@]}" .#packages.aarch64-linux.uboot-sunxi64-netboot)
-          # Noyau du kiosque 4K (profil `media` : 7.3.6 + série média). Il n'est
-          # la dépendance d'aucune configuration de cette branche, donc rien ne
-          # le construit ; sans ce push, le kiosque devrait le recompiler sous
-          # émulation. `nix build` pour la même raison que ci-dessus.
-          kernel_media=$(nix build --no-link --print-out-paths "${override[@]}" .#packages.aarch64-linux.kernel-sunxi64-media)
           cachix push "$CACHE" "$toplevel" "$h96" "$h96_emmc" "$transpeed" "$driver" "$gmac" "$kernel_dev" \
-            "$kernel_modules" "$h96_modules" "$h96_kernel" "$transpeed_modules" "$uboot_netboot" "$kernel_media"
+            "$kernel_modules" "$h96_modules" "$h96_kernel" "$transpeed_modules" "$uboot_netboot"
           for p in "$toplevel" "$h96" "$h96_emmc" "$transpeed" "$driver" "$gmac" "$kernel_dev" \
-            "$kernel_modules" "$h96_modules" "$h96_kernel" "$transpeed_modules" "$uboot_netboot" "$kernel_media"; do
+            "$kernel_modules" "$h96_modules" "$h96_kernel" "$transpeed_modules" "$uboot_netboot"; do
             h=$(basename "$p" | cut -c1-32)
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
             echo "$code  $(basename "$p")"
@@ -266,6 +265,74 @@ jobs:
               -H 'Content-Type: application/json' \
               -d "{\"name\":\"h96-front-panel-$h\",\"storePath\":\"$p\",\"artifacts\":[]}" \
               "https://app.cachix.org/api/v1/cache/${CACHE}/pin" >/dev/null
+          done
+
+  # Noyau du kiosque 4K, isolé du job `cache` : celui-ci construit des
+  # toplevels qui utilisent le profil `measured`, lequel ne s'applique pas sur
+  # une plateforme 7.3 (les patches Ethernet 7.0 y sont déjà upstream, la phase
+  # de patch tombe). Le noyau média n'a donc aucun autre constructeur.
+  kernel-media:
+    name: Noyau média (aarch64) — kiosque 4K
+    if: github.event_name == 'workflow_dispatch' && inputs.media-kernel
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      NIXPKGS_REV: ${{ github.event.inputs.nixpkgs-rev }}
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check cache credentials
+        id: cache
+        run: |
+          if [ -n "${CACHIX_AUTH_TOKEN:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Cachix token is missing; the kernel will be built but not pushed."
+          fi
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+            experimental-features = nix-command flakes
+            max-jobs = 4
+            cores = 0
+
+      - uses: cachix/cachix-action@v17
+        if: steps.cache.outputs.enabled == 'true'
+        with:
+          name: ${{ vars.CACHIX_CACHE || 'nixelec' }}
+          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Build the media kernel and its modules
+        run: |
+          set -euo pipefail
+          override=()
+          if [ -n "${NIXPKGS_REV:-}" ]; then
+            override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}")
+          fi
+          # `out` et `modules` : le toplevel tire le premier, un kiosque monte
+          # `/lib/modules` depuis le second, et les deux sont poussés au cache.
+          nix build "${override[@]}" -L --print-out-paths \
+            .#packages.aarch64-linux.kernel-sunxi64-media \
+            .#packages.aarch64-linux.kernel-sunxi64-media.modules > /tmp/kernel-media.paths
+          cat /tmp/kernel-media.paths
+
+      - name: Push to the cache
+        if: steps.cache.outputs.enabled == 'true'
+        env:
+          CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
+        run: |
+          set -euo pipefail
+          mapfile -t paths < /tmp/kernel-media.paths
+          cachix push "$CACHE" "${paths[@]}"
+          for p in "${paths[@]}"; do
+            h=$(basename "$p" | cut -c1-32)
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
+            echo "$code  $(basename "$p")"
           done
 
   image:
