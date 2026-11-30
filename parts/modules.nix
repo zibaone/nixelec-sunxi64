@@ -210,7 +210,12 @@ let
         "0006-asoc-sun4i-codec-h616-analog-out-defaults.patch"
         "cedrus-wait-dst-fences.patch"
         "cec-restore-phys-addr-hpd.patch"
-        "sunxi-7.0-hdmi-audio/0001-arm64-dts-sun50i-h616-hdmi-add-sound-dai-cells.patch"
+        # `sunxi-7.0-hdmi-audio/0001` (sound-dai-cells) est retiré : la série
+        # Armbian 7.3 pose déjà `#sound-dai-cells = <0>` sur le nœud hdmi
+        # (`sun50i-h616.dtsi:1399`), et le patch en ajoutait un second —
+        # `dtc` refuse alors le DTB (`duplicate_property_names`, CI 46514390680).
+        # Le second patch du même dossier visait `sound/soc/sunxi_v2` et était
+        # déjà écarté.
         "sunxi-7.0-cec/0001-drm-bridge-dw-hdmi-cec-abort-in-flight-tx-before-gating-the-clock.patch"
         "sunxi-7.0-cec/0002-drm-bridge-dw-hdmi-reprobe-the-connector-when-the-edid-read-fails.patch"
         "sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch"
