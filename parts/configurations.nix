@@ -86,6 +86,12 @@
         # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
         # reste et impose quand même cma=512M, qui passe en dernier.
         boot.kernelParams = inputs.nixpkgs.lib.mkAfter [ "console=ttyS0,115200" "cma=512M" ];
+        # Le chargeur de ces box ne sait pas décompresser un initrd zstd :
+        # `booti` répond « Wrong Ramdisk Image Format » et une entrée extlinux
+        # ne démarre jamais (mesuré sur la H96 le 2026-11-30 ; le système 7.0
+        # qui bootait avait, lui, un initrd gzip). NixOS compresse en zstd par
+        # défaut : on force gzip pour cette famille.
+        boot.initrd.compressor = "gzip";
         # Banc : console série en accès de secours, comme la cible H96.
         systemd.services."serial-getty@ttyS0".enable = true;
         services.getty.autologinUser = "root";
@@ -131,6 +137,11 @@
           "console=ttyS0,115200"
           "cma=512M"
         ];
+        # U-Boot 2025.04 de la box ne décompresse pas un initrd zstd : il répond
+        # « Wrong Ramdisk Image Format » et l'entrée extlinux ne démarre jamais
+        # (mesuré le 2026-11-30 ; le système 7.0 qui bootait avait un initrd
+        # gzip). NixOS compresse en zstd par défaut : on force gzip ici.
+        boot.initrd.compressor = "gzip";
         # Banc sans écran : la console série est le seul accès quand le réseau
         # ne monte pas. Sans getty, le boot finit dans le silence et la box est
         # perdue jusqu'au cycle d'alimentation (mesuré le 2026-11-30).
