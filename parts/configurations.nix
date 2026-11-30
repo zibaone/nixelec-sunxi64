@@ -76,6 +76,9 @@
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-transpeed;
         boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        # Banc : console série en accès de secours, comme la cible H96.
+        systemd.services."serial-getty@ttyS0".enable = true;
+        services.getty.autologinUser = "root";
         users.users.root.openssh.authorizedKeys.keys = [
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
         ];
@@ -102,6 +105,11 @@
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-h96;
         boot.kernelParams = inputs.nixpkgs.lib.mkForce [ "cma=512M" ];
+        # Banc sans écran : la console série est le seul accès quand le réseau
+        # ne monte pas. Sans getty, le boot finit dans le silence et la box est
+        # perdue jusqu'au cycle d'alimentation (mesuré le 2026-11-30).
+        systemd.services."serial-getty@ttyS0".enable = true;
+        services.getty.autologinUser = "root";
         users.users.root.openssh.authorizedKeys.keys = [
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
         ];

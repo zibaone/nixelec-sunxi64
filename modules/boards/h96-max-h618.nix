@@ -47,8 +47,13 @@
     "xpowers-acx00"
     "pwm-sunxi-enhance"
     "clk-pwm"
-    "sunxi-mdio"
+    # L'ordre est imposé par le driver : `sunxi_mdio_probe` lit le bus sans
+    # activer d'horloge, c'est `sunxi-gmac_probe` qui active `ephy_clk`
+    # (`sunxi-gmac.c:3203`). MDIO chargé d'abord lit dans le vide, le PHY ne
+    # répond pas et le probe échoue en -EIO — mesuré en 7.3.6 via kexec
+    # (2026-11-30) : « probe with driver sunxi-mdio failed with error -5 ».
     "sunxi-gmac"
+    "sunxi-mdio"
   ];
 
   # Le VE et l'affichage n'ont pas d'IOMMU : tout passe par CMA. Valeur de la

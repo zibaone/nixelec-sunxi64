@@ -30,8 +30,11 @@
   boot.kernelModules = [
     "pwm-sunxi-enhance"
     "clk-pwm"
-    "sunxi-mdio"
+    # Même contrainte que sur la H96 : c'est `sunxi-gmac_probe` qui active
+    # `ephy_clk`, donc le MDIO doit venir après, sinon il lit un bus mort et
+    # échoue en -EIO.
     "sunxi-gmac"
+    "sunxi-mdio"
     # Dongle USB-Ethernet de secours (CoreChip SR9700, 0fe6:9700). Le pruning
     # des modules ne garde que ce qui est listé dans `boot.kernelModules`, donc
     # sans ces trois lignes `sr9700.ko` disparaît de l'image.
