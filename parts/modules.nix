@@ -19,7 +19,9 @@ let
       # `profile` : "measured" = noyau de famille, série Armbian + patches
       # vendor/board de cette couche. "spike" = noyau de banc pour un saut de
       # version (7.3) : série Armbian seule, aucun patch vendor, un seul DTB.
-      # Les deux profils lisent le même `platforms.nix` nixbian ; seul
+      # "media" = noyau visé par le kiosque 4K : même base que `spike`, plus
+      # les patches vendor qui s'appliquent encore sur 7.3 et la série média.
+      # Les trois profils lisent le même `platforms.nix` nixbian ; seul
       # l'apport local change.
       profile ? "measured",
       # Cibles board autres que la Zero 3. Le profil `spike` ne produit que
@@ -33,6 +35,7 @@ let
     let
       lib = pkgs.lib;
       spike = profile == "spike";
+      media = profile == "media";
       helpers = import (inputs.nixbian.outPath + "/metadata/nix/library.nix") { inherit pkgs; };
       platforms = import (inputs.nixbian.outPath + "/metadata/nix/families/sunxi64/platforms.nix");
       base = platforms."sunxi64-edge";
@@ -186,10 +189,49 @@ let
       # overlays `dt_64/` dans nixbian.
       spikePatches = [ "${patchDir}/sun50i-h616-gpu-opp-dtsi.patch" ] ++ mediaPatches;
 
+      # Patches de cette couche retenus pour le profil `media`, dans l'ordre
+      # mesuré. Audit du 2026-11-30 sur l'arbre 7.3.6 + 743 patches Armbian,
+      # appliqués en séquence : 9 des 12 patches vendor passent.
+      #  - `sunxi-7.0-veille/0001` (watchdog stop on suspend) est **upstream**
+      #    en 7.3.6 : `sunxi_wdt_pm_unregister` est déjà dans `sunxi_wdt.c` ;
+      #  - `sunxi-7.0-hdmi-audio/0002` vise `sound/soc/sunxi_v2/`, le pilote
+      #    BSP Allwinner : il n'existe que dans la série 6.12, l'arbre
+      #    mainline/Armbian n'a que `sound/soc/sunxi/`. L'audio HDMI passe par
+      #    `sun4i-i2s` + `sun50i-codec-analog` et les nœuds DTS ci-dessous ;
+      #  - les trois patches Ethernet 7.0 (AC300 PHY, `sun8i-h616-emac1`,
+      #    `emac-25m`) sont upstream aussi (backlog nixelec #67) ; seul le DTS
+      #    Transpeed reste.
+      # `vp9-cedrus-7.0.14` n'est pas repris : la série média porte VP9 pour
+      # 7.3 et le patch 7.0 ne s'applique plus.
+      mediaVendorPatches = map (rel: "${patchDir}/${rel}") [
+        "0002-arm64-dts-h616-emac1-ac300.patch"
+        "0004-arm64-dts-h616-transpeed-sunxi-gmac.patch"
+        "0004-net-phy-xpowers-acx00-backport.patch"
+        "0006-asoc-sun4i-codec-h616-analog-out-defaults.patch"
+        "cedrus-wait-dst-fences.patch"
+        "cec-restore-phys-addr-hpd.patch"
+        "sunxi-7.0-hdmi-audio/0001-arm64-dts-sun50i-h616-hdmi-add-sound-dai-cells.patch"
+        "sunxi-7.0-cec/0001-drm-bridge-dw-hdmi-cec-abort-in-flight-tx-before-gating-the-clock.patch"
+        "sunxi-7.0-cec/0002-drm-bridge-dw-hdmi-reprobe-the-connector-when-the-edid-read-fails.patch"
+        "sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch"
+        "sunxi-7.0-board-audio/0001-arm64-dts-sun50i-h618-h96-max-enable-hdmi-audio.patch"
+        "sunxi-7.0-board-audio/0002-arm64-dts-sun50i-h618-transpeed-enable-hdmi-audio.patch"
+        "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
+        "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
+        "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
+        "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
+      ];
+
       kernel = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
-        extraPatches = if spike then boardPatches ++ spikePatches else localPatches ++ vendorPatches;
+        extraPatches =
+          if spike then
+            boardPatches ++ spikePatches
+          else if media then
+            mediaVendorPatches ++ spikePatches
+          else
+            localPatches ++ vendorPatches;
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
         # vendor laissés de côté : ils sont demandés explicitement par la
         # cible (boardDtbs), sinon l'image est construite sans DTB.
@@ -213,7 +255,13 @@ let
       # pas portée : la liste est vide, et le garde-fou doit donc être
       # suspendu sur une image de banc.
       passthru = (kernel.passthru or { }) // {
-        patches = if spike then spikePatches else localPatches ++ vendorPatches;
+        patches =
+          if spike then
+            spikePatches
+          else if media then
+            mediaVendorPatches ++ spikePatches
+          else
+            localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";
         platformKey = "sunxi64-edge";
         branch = base.branch or "linux-7.0.y";
@@ -239,6 +287,15 @@ in
   flake.packages.aarch64-linux.kernel-sunxi64-spike = familyKernel {
     pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
     profile = "spike";
+  };
+
+  # Noyau visé par le kiosque 4K : base 7.3.6 + les patches vendor qui
+  # s'appliquent encore + la série média. Ses trois DTB (Zero 3, Transpeed,
+  # H96 — ce dernier créé par le patch board) sont dans la même dérivation,
+  # contrairement au profil `spike` qui les attend de sa cible.
+  flake.packages.aarch64-linux.kernel-sunxi64-media = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "media";
   };
 
   # Variantes par cible : changer le DTB change la dérivation, donc chacune a
