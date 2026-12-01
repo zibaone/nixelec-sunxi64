@@ -133,7 +133,8 @@
         "flake-parts": "flake-parts",
         "nixbian": "nixbian",
         "nixelec-common": "nixelec-common",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "v4l2request": "v4l2request"
       }
     },
     "systems": {
@@ -148,6 +149,27 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default",
+        "type": "github"
+      }
+    },
+    "v4l2request": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796074501,
+        "narHash": "sha256-Sxyz6jfhQrvRWqOoOi4ztMN3pJ1hS82QrkaCynABK2o=",
+        "owner": "zibaone",
+        "repo": "nix-v4l2-request",
+        "rev": "f920ad51a3d0437b1e1025beb808f6af9f16f9d0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zibaone",
+        "ref": "feat/h618-afbc-kodi",
+        "repo": "nix-v4l2-request",
         "type": "github"
       }
     }

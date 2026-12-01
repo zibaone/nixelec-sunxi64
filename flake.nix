@@ -21,6 +21,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
     };
+
+    # Kodi + FFmpeg avec la demande V4L2 étatique. Le banc 4K en a besoin :
+    # `nixelec-sunxi64` ne porte pas le lecteur (il vit dans `nixelec-kiosk`
+    # côté flotte), mais une mesure d'affichage sans Kodi n'a pas de sens.
+    # La branche est celle du backport AFBC ; son nixpkgs est déjà notre pin,
+    # donc le Kodi construit ici est exactement celui du cache.
+    v4l2request = {
+      url = "github:zibaone/nix-v4l2-request/feat/h618-afbc-kodi";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

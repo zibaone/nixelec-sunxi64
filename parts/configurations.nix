@@ -79,8 +79,13 @@
       self.nixosModules.orangepizero3
       self.nixosModules.sd-image
       ../examples/zero3-base.nix
+      ../modules/bench-kodi.nix
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-media;
+        # Le Kodi à mesurer : la branche du backport AFBC, dont le nixpkgs est
+        # notre pin — c'est donc exactement le binaire déjà en cache.
+        nixelec.benchKodi.enable = true;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi;
         boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
           "console=ttyS0,115200"
           "cma=512M"
