@@ -52,7 +52,9 @@ amont.
 
 Deux bizarreries de la v7 amont sont conservées telles quelles, pour ne
 pas modifier le comportement de registres non testés ici :
-  - SUN50I_FBD_BLK_SIZE_HEIGHT() est écrasé par l'affectation suivante
+  - SUN50I_FBD_BLK_SIZE_HEIGHT() etait ecrase par l'affectation suivante
+    dans l'original 6.12 ; corrige ici en `|=` apres la mesure du 2026-12-02
+    (50 defauts IOMMU et commit KMS bloque des la configuration AFBC)
     (`val =` au lieu de `val |=`) ;
   - l'alpha global utilise `state->alpha >> 16` alors que
     drm_plane_state.alpha est un u16 (drm_plane.h:131) et que le champ
@@ -186,7 +188,7 @@ index 0000000..4e4e837
 +	regmap_write(layer->regs, SUN50I_FBD_SIZE(base), val);
 +
 +	val = SUN50I_FBD_BLK_SIZE_HEIGHT(DIV_ROUND_UP(src_h, 16));
-+	val = SUN50I_FBD_BLK_SIZE_WIDTH(DIV_ROUND_UP(src_w, 16));
++	val |= SUN50I_FBD_BLK_SIZE_WIDTH(DIV_ROUND_UP(src_w, 16));
 +	regmap_write(layer->regs, SUN50I_FBD_BLK_SIZE(base), val);
 +
 +	val = SUN50I_FBD_SRC_CROP_TOP(0);

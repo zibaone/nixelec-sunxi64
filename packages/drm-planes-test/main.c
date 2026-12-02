@@ -47,12 +47,13 @@ struct opts {
 	unsigned dst_w, dst_h;
 	unsigned seconds;
 	int keep;
+	int list;
 };
 
 static void usage(const char *prog)
 {
 	fprintf(stderr,
-		"usage: %s [-c card] [-f nv12|p010|xr24] [-s WxH] [-t WxH] [-d s] [-y]\n",
+		"usage: %s [-c card] [-f nv12|p010|xr24] [-s WxH] [-t WxH] [-d s] [-y]\n       %*s [-l]   -l : liste les modificateurs IN_FORMATS et sort\n",
 		prog);
 }
 
@@ -227,6 +228,92 @@ static int force_top_zpos(int fd, uint32_t plane_id)
 	return 0;
 }
 
+
+/* Liste, pour chaque plan, les couples (modificateur -> formats) annonces
+ * dans le blob IN_FORMATS. C'est ce blob, et lui seul, qui decide si Kodi
+ * accepte un buffer AFBC (CDRMPlane::SupportsFormatAndModifier). */
+static void list_planes(int fd)
+{
+	drmModePlaneRes *pres;
+	struct drm_format_modifier_blob *blob_hdr;
+	uint32_t *fmt;
+	uint64_t *mods;
+	unsigned nfmt, nmod;
+
+	pres = drmModeGetPlaneResources(fd);
+	if (!pres)
+		return;
+
+	for (uint32_t i = 0; i < pres->count_planes; i++) {
+		drmModePlane *p = drmModeGetPlane(fd, pres->planes[i]);
+		drmModeObjectProperties *props;
+		uint32_t blob_id = 0;
+		drmModePropertyBlobRes *blob;
+		char name[8];
+
+		if (!p)
+			continue;
+		props = drmModeObjectGetProperties(fd, p->plane_id,
+						   DRM_MODE_OBJECT_PLANE);
+		if (!props) {
+			drmModeFreePlane(p);
+			continue;
+		}
+		for (uint32_t k = 0; k < props->count_props; k++) {
+			drmModePropertyRes *prop = drmModeGetProperty(fd, props->props[k]);
+
+			if (prop && !strcmp(prop->name, "IN_FORMATS"))
+				blob_id = (uint32_t)props->prop_values[k];
+			drmModeFreeProperty(prop);
+		}
+		printf("plan %u", p->plane_id);
+		if (!blob_id) {
+			printf(" : pas d'IN_FORMATS\n");
+			goto next;
+		}
+		blob = drmModeGetPropertyBlob(fd, blob_id);
+		if (!blob) {
+			printf(" : blob illisible\n");
+			goto next;
+		}
+		if (blob->length < sizeof(*blob_hdr)) {
+			printf(" : blob trop court\n");
+			drmModeFreePropertyBlob(blob);
+			goto next;
+		}
+		blob_hdr = (struct drm_format_modifier_blob *)blob->data;
+		fmt = (uint32_t *)((char *)blob->data + blob_hdr->formats_offset);
+		mods = (uint64_t *)((char *)blob->data + blob_hdr->modifiers_offset);
+		nfmt = blob_hdr->count_formats;
+		nmod = blob_hdr->count_modifiers;
+		printf(" : %u formats, %u modificateurs\n", nfmt, nmod);
+
+		for (unsigned m = 0; m < nmod; m++) {
+			struct drm_format_modifier *fm =
+				(struct drm_format_modifier *)&mods[m * 2];
+			int first = 1;
+
+			printf("   mod 0x%016llx :",
+			       (unsigned long long)fm->modifier);
+			for (unsigned f = 0; f < 64; f++) {
+				if (!(fm->formats & (1ULL << f)))
+					continue;
+				if (fm->offset + f >= nfmt)
+					continue;
+				printf("%s%s", first ? "" : ",",
+				       fourcc_str(fmt[fm->offset + f], name));
+				first = 0;
+			}
+			printf("\n");
+		}
+		drmModeFreePropertyBlob(blob);
+next:
+		drmModeFreeObjectProperties(props);
+		drmModeFreePlane(p);
+	}
+	drmModeFreePlaneResources(pres);
+}
+
 int main(int argc, char **argv)
 {
 	struct opts o = {
@@ -250,7 +337,7 @@ int main(int argc, char **argv)
 	void *map = NULL;
 	char name[8];
 
-	while ((opt = getopt(argc, argv, "c:f:s:t:d:yh")) != -1) {
+	while ((opt = getopt(argc, argv, "c:f:s:t:d:ylh")) != -1) {
 		switch (opt) {
 		case 'c':
 			o.card = optarg;
@@ -275,6 +362,9 @@ int main(int argc, char **argv)
 			break;
 		case 'y':
 			o.keep = 1;
+			break;
+		case 'l':
+			o.list = 1;
 			break;
 		default:
 			usage(argv[0]);
@@ -301,6 +391,12 @@ int main(int argc, char **argv)
 	if (fd < 0) {
 		fprintf(stderr, "open %s : %s\n", o.card, strerror(errno));
 		return 1;
+	}
+
+	if (o.list) {
+		list_planes(fd);
+		close(fd);
+		return 0;
 	}
 
 	/* Poser un plan exige d'être maître DRM : sans ça le noyau répond
