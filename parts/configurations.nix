@@ -102,6 +102,35 @@
   flake.packages.aarch64-linux."orangepizero3-media-toplevel" =
     self.nixosConfigurations."orangepizero3-media".config.system.build.toplevel;
 
+  # Contrôle du bisect ouverture 2026-12-02 : meme banc, meme Kodi, mais le
+  # noyau spike (7.3.6 + serie Armbian seule, sans les 28 patches media ni le
+  # patch VI). Sert a decider si le blocage KMS (`drm_crtc_commit_wait`) vient
+  # de nos ajouts ou de 7.3 lui-meme.
+  flake.nixosConfigurations."orangepizero3-73-bench" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      ../modules/bench-kodi.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
+        nixelec.benchKodi.enable = true;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-73-bench-toplevel" =
+    self.nixosConfigurations."orangepizero3-73-bench".config.system.build.toplevel;
+
   # Banc 7.3 sur la Transpeed 8K618-T : son DTS est déjà dans l'arbre
   # Armbian `sunxi-7.3` (`sun50i-h618-transpeed-8k618-t.dts`), donc aucune
   # patch board à porter — contrairement au H96, dont le DTS est un patch
