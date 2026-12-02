@@ -30,6 +30,13 @@ let
       # sans DTB et le système échoue au moment de l'installer.
       boardPatches ? [ ],
       boardDtbs ? [ ],
+      # AFBC a l'affichage (bloc FBD des canaux VI). **Experimente et non
+      # valide** au 2026-12-02 : le portage s'applique et les trois bugs
+      # connus sont corriges, mais le buffer n'arrive pas a l'ecran (Kodi le
+      # rejette a l'import EGL, et le flip GUI expire). Desactive par defaut
+      # pour que `kernel-sunxi64-media` reste l'etat valide, celui qui scanne
+      # NV12 et P010 par le plan VI. Voir backlog #70.
+      afbc ? false,
       ...
     }:
     let
@@ -256,7 +263,7 @@ let
           if spike then
             boardPatches ++ spikePatches
           else if media then
-            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ afbcPatches
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
           else
             localPatches ++ vendorPatches;
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
@@ -323,6 +330,15 @@ in
   flake.packages.aarch64-linux.kernel-sunxi64-media = familyKernel {
     pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
     profile = "media";
+  };
+
+  # Variante experimentale : le meme noyau media, plus le decompresseur AFBC
+  # des canaux VI. Ne pas l'installer pour mesurer : elle ne sort pas d'image
+  # au 2026-12-02 (voir `afbc` ci-dessus et backlog #70).
+  flake.packages.aarch64-linux.kernel-sunxi64-media-afbc = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "media";
+    afbc = true;
   };
 
   # Variantes par cible : changer le DTB change la dérivation, donc chacune a

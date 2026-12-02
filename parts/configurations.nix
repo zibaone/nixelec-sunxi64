@@ -88,9 +88,10 @@
         # se comporte pas pareil (serveur web notamment).
         nixelec.benchKodi.enable = true;
         nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
-        # Le banc demande des buffers AFBC au decodeur depuis le 2026-12-02 :
-        # c'est la seule facon de valider le bloc FBD des plans VI.
-        nixelec.benchKodi.afbc = true;
+        # Banc en etat valide : decode en P010 lineaire et scanout par le
+        # plan VI, ce qui est prouve. L'AFBC reste experimental et se teste
+        # avec `kernel-sunxi64-media-afbc` (backlog #70).
+        nixelec.benchKodi.afbc = false;
         boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
           "console=ttyS0,115200"
           "cma=512M"
