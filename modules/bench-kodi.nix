@@ -37,33 +37,18 @@ let
           -x265-params "log-level=error:keyint=50:bframes=0" -tag:v hvc1 "$out"
       '';
 
-  # Gabarit minimal : Kodi complète les réglages manquants avec ses défauts et
-  # réécrit le fichier à l'arrêt. C'est ce que fait le kiosque quand
-  # guisettings.xml est absent ou vide (un arrêt brutal peut le laisser vide).
-  # `xmlstarlet -u` sur un nœud absent ne fait rien et le signale pas, d'où le
-  # gabarit qui contient déjà tous les `<setting>` à modifier.
-  guisettingsTemplate = pkgs.writeText "bench-guisettings.xml" ''
-    <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-    <settings version="2">
-        <setting id="services.webserver" default="true">false</setting>
-        <setting id="services.esallinterfaces" default="true">false</setting>
-        <setting id="services.webserverauthentication" default="true">true</setting>
-        <setting id="services.webserverusername" default="true">kodi</setting>
-        <setting id="services.webserverpassword" default="true" />
-        <setting id="services.webserverport" default="true">8080</setting>
-        <setting id="services.webserverssl" default="true">false</setting>
-        <setting id="services.zeroconf" default="true">true</setting>
-        <setting id="audiooutput.guisoundmode" default="true">1</setting>
-        <setting id="lookandfeel.soundskin" default="true">resource.uisounds.kodi</setting>
-    </settings>
-  '';
-
+  # Ne jamais fabriquer un guisettings minimal : mesuré le 2026-12-02, Kodi
+  # segfaulte dessus (`CAdvancedSettings::OnSettingsLoaded` → `GetBool` sur un
+  # réglage absent, status=139). On ne patche donc qu'un fichier que Kodi a
+  # lui-même écrit ; au tout premier démarrage on ne fait rien, le fichier
+  # apparaît, et le boot suivant applique les réglages.
   applySettings = pkgs.writeShellScript "bench-kodi-settings" ''
     set -eu
     settings=/var/lib/kodi/.kodi/userdata/guisettings.xml
     ${pkgs.coreutils}/bin/install -d -o kodi -g users -m 0700 "$(dirname "$settings")"
     if [ ! -s "$settings" ]; then
-      ${pkgs.coreutils}/bin/install -o kodi -g users -m 0600 ${guisettingsTemplate} "$settings"
+      echo "guisettings.xml absent : réglages appliqués au prochain démarrage" >&2
+      exit 0
     fi
     ${pkgs.xmlstarlet}/bin/xmlstarlet ed -L \
       -u "//setting[@id='services.webserver']" -v true \
