@@ -76,9 +76,15 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Sans ce groupe, l'unité meurt sur `Failed to determine credentials for
+    # group 'kodi'` (status=216/GROUP) : `isNormalUser` ne crée pas de groupe
+    # homonyme.
+    users.groups.kodi = { };
+
     users.users.kodi = {
       isNormalUser = true;
       home = "/var/lib/kodi";
+      group = "kodi";
       extraGroups = [
         "video"
         "audio"
@@ -86,6 +92,13 @@ in
         "render"
       ];
     };
+
+    # Le profil Kodi contient kodi.log et les bases ; il doit appartenir à
+    # l'utilisateur qui lance le lecteur, sinon Kodi sort sans rien écrire.
+    systemd.tmpfiles.rules = [
+      "d /var/lib/kodi 0700 kodi kodi -"
+      "d /var/lib/kodi/.kodi 0700 kodi kodi -"
+    ];
 
     systemd.services.kodi = {
       description = "Kodi (banc de mesure 4K)";
@@ -95,20 +108,26 @@ in
       environment = {
         HOME = "/var/lib/kodi";
         KODI_HOME = "/var/lib/kodi";
+        XDG_RUNTIME_DIR = "/run/kodi";
+        # Les wrappers de Kodi appellent `date`, `id` et `tr` : sans PATH, ils
+        # échouent en boucle (« command not found ») avant d'atteindre Kodi.
+        PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
         V4L2_REQUEST_AFBC = if cfg.afbc then "1" else "0";
       };
       serviceConfig = {
         User = "kodi";
         Group = "kodi";
-        PAMName = "login";
-        TTYPath = "/dev/tty1";
-        StandardInput = "tty";
-        StandardOutput = "journal";
-        StandardError = "journal";
-        # Le média est passé en argument : Kodi le lit au démarrage, ce qui
-        # évite d'avoir à le piloter par JSON-RPC (son serveur web n'a pas
-        # démarré une seule fois sur ce build).
-        ExecStart = "${cfg.package}/bin/kodi-standalone ${media}";
+        RuntimeDirectory = "kodi";
+        RuntimeDirectoryMode = "0700";
+        # `kodi --standalone` plutôt que `kodi-standalone` : le wrapper gère un
+        # VT et relance en boucle, et il est le premier à casser quand
+        # l'environnement est minimal.
+        #
+        # Mesuré le 2026-12-02 : ce build ignore l'argument fichier (aucune
+        # ligne « Opening stream »), et son serveur JSON-RPC ne démarre pas
+        # malgré `services.webserver` à true. La lecture reste donc à
+        # déclencher autrement — voir docs/backlog #70.
+        ExecStart = "${cfg.package}/bin/kodi --standalone ${media}";
         Restart = "no";
       };
     };
