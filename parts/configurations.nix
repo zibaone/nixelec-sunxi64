@@ -106,6 +106,35 @@
   flake.packages.aarch64-linux."orangepizero3-media-toplevel" =
     self.nixosConfigurations."orangepizero3-media".config.system.build.toplevel;
 
+  # Variante experimentale : meme banc, noyau avec decompresseur AFBC et Kodi
+  # qui demande des buffers AFBC au decodeur. Sert uniquement a valider le
+  # bloc FBD des canaux VI ; ne pas deployer (backlog #70).
+  flake.nixosConfigurations."orangepizero3-media-afbc" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      ../modules/bench-kodi.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-media-afbc;
+        nixelec.benchKodi.enable = true;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
+        nixelec.benchKodi.afbc = true;
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-media-afbc-toplevel" =
+    self.nixosConfigurations."orangepizero3-media-afbc".config.system.build.toplevel;
+
   # Contrôle du bisect ouverture 2026-12-02 : meme banc, meme Kodi, mais le
   # noyau spike (7.3.6 + serie Armbian seule, sans les 28 patches media ni le
   # patch VI). Sert a decider si le blocage KMS (`drm_crtc_commit_wait`) vient

@@ -48,6 +48,7 @@ struct opts {
 	unsigned seconds;
 	int keep;
 	int list;
+	int topo;
 };
 
 static void usage(const char *prog)
@@ -314,6 +315,72 @@ next:
 	drmModeFreePlaneResources(pres);
 }
 
+
+/* Topologie : qui peut piloter quoi, et qui pilote quoi en ce moment.
+ * C'est la question qui bloque l'AFBC : un plan ne traverse pas les CRTC,
+ * et le seul canal dote d'un decompresseur est le canal 0 (mixer 0). */
+static void dump_topology(int fd)
+{
+	drmModeRes *res = drmModeGetResources(fd);
+	const char *types[] = { "?", "DAC", "VGA", "DVI-I", "DVI-D", "DVI-A",
+				"composite", "SVIDEO", "LVDS", "component",
+				"9-pin DIN", "HDMI-A", "HDMI-B", "TV", "eDP",
+				"virtual", "DSI", "DPI" };
+
+	if (!res)
+		return;
+
+	for (int i = 0; i < res->count_crtcs; i++) {
+		drmModeCrtc *c = drmModeGetCrtc(fd, res->crtcs[i]);
+
+		printf("CRTC %u : bit %d, mode %s", res->crtcs[i], i,
+		       (c && c->mode_valid) ? "actif" : "inactif");
+		if (c && c->mode_valid)
+			printf(" (%ux%u)", c->mode.hdisplay, c->mode.vdisplay);
+		printf(", fb=%u\n", c ? c->buffer_id : 0);
+		drmModeFreeCrtc(c);
+	}
+
+	for (int i = 0; i < res->count_connectors; i++) {
+		drmModeConnector *k = drmModeGetConnector(fd, res->connectors[i]);
+
+		if (!k)
+			continue;
+		printf("connecteur %u (%s) : %s", k->connector_id,
+		       k->connector_type < 18 ? types[k->connector_type] : "?",
+		       k->connection == DRM_MODE_CONNECTED ? "connecte" : "deconnecte");
+		if (k->encoder_id) {
+			drmModeEncoder *e = drmModeGetEncoder(fd, k->encoder_id);
+
+			if (e) {
+				printf(", encodeur %u, crtc %u, possible_crtcs=0x%x",
+				       e->encoder_id, e->crtc_id, e->possible_crtcs);
+				drmModeFreeEncoder(e);
+			}
+		}
+		printf(", %d mode(s)\n", k->count_modes);
+		drmModeFreeConnector(k);
+	}
+
+	{
+		drmModePlaneRes *pr = drmModeGetPlaneResources(fd);
+
+		for (uint32_t i = 0; pr && i < pr->count_planes; i++) {
+			drmModePlane *pl = drmModeGetPlane(fd, pr->planes[i]);
+
+			if (!pl)
+				continue;
+			printf("plan %u : possible_crtcs=0x%x, crtc=%u, fb=%u\n",
+			       pl->plane_id, pl->possible_crtcs, pl->crtc_id,
+			       pl->fb_id);
+			drmModeFreePlane(pl);
+		}
+		if (pr)
+			drmModeFreePlaneResources(pr);
+	}
+	drmModeFreeResources(res);
+}
+
 int main(int argc, char **argv)
 {
 	struct opts o = {
@@ -337,7 +404,7 @@ int main(int argc, char **argv)
 	void *map = NULL;
 	char name[8];
 
-	while ((opt = getopt(argc, argv, "c:f:s:t:d:ylh")) != -1) {
+	while ((opt = getopt(argc, argv, "c:f:s:t:d:ylTh")) != -1) {
 		switch (opt) {
 		case 'c':
 			o.card = optarg;
@@ -366,6 +433,9 @@ int main(int argc, char **argv)
 		case 'l':
 			o.list = 1;
 			break;
+		case 'T':
+			o.topo = 1;
+			break;
 		default:
 			usage(argv[0]);
 			return 2;
@@ -391,6 +461,12 @@ int main(int argc, char **argv)
 	if (fd < 0) {
 		fprintf(stderr, "open %s : %s\n", o.card, strerror(errno));
 		return 1;
+	}
+
+	if (o.topo) {
+		dump_topology(fd);
+		close(fd);
+		return 0;
 	}
 
 	if (o.list) {
