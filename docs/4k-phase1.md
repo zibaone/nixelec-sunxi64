@@ -95,7 +95,39 @@ Ordre de travail : importer dans `nixbian` (couche de famille) plutôt que
 dans le spike, une fois la série validée sur le banc — sinon on empile deux
 implémentations concurrentes du même driver.
 
-## 5. Ce qu'il ne faut pas faire
+## 5. Pourquoi l'import de la série n'est pas le chemin court
+
+Les 85 patches de LibreELEC qui touchent `drm-sun4i`, `drm-gem`,
+`drm-bridge`, `iommu-sun50i` et `clk-sunxi-ng-de2` ont été appliqués dans
+l'ordre sur une copie de notre arbre (7.3.6 + 743 patches Armbian) :
+**54 passent, 31 échouent**, et ce ne sont pas des « déjà appliqués » mais
+de vrais conflits de contexte (`Hunk FAILED`). Tout le cœur DE33 échoue
+(0200-0259), parce que la série cible une base où le driver a été refondu —
+alors que notre 7.3.6 descend d'une lignée plus récente, qui porte déjà le
+driver de plans partagés (`sun50i_planes.c`, patch 0205 en amont).
+
+Conséquence : importer, ce serait empiler deux implémentations concurrentes
+du même driver. Les patches restent utiles comme **référence de valeurs**
+(c'est ainsi qu'on a trouvé `0x5000`, `FMT_SEQ` et `afbc_mask`), pas comme
+base de code.
+
+## 6. Le blocage restant, tel qu'il est mesuré
+
+Le décompresseur AFBC n'est pas seul en cause. Sur la carte :
+
+- Kodi place son GUI sur **`crtc 66` (mixer 1)**, y compris console déliée
+  (`fbcon` unbind) — donc ce n'est pas une question de VT occupé.
+- Le seul canal avec décompresseur AFBC est le **canal 0**, donc le plan 35,
+  qui appartient à **`crtc 49` (mixer 0)**. Un plan ne traverse pas les CRTC.
+- C'est précisément `crtc-1` qui produit `vblank wait timed out` et
+  `flip_done timed out`.
+
+Autrement dit : tant que la topologie DRM ne rend pas cohérent le choix
+mixer/CRTC (rôle des patches 0209 TCON-TOP et 0213 compatible H616 display
+engine de la série), l'AFBC ne peut pas être affiché — même parfaitement
+programmé. C'est un chantier driver, pas un réglage.
+
+## 7. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
