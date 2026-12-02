@@ -1,77 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jernej Skrabec <jernej.skrabec@gmail.com>
-Subject: [PATCH] drm/sun4i: de3: Implement AFBC support
+Date: Sun, 29 Sep 2024 22:04:50 +1300
+Subject: drm: sun4i: de3: Implement AFBC support
 
 Buffers, compressed with AFBC, are supported by the DE3 and above, and
 are generally more efficient for memory transfers. Add support for them.
 
-Currently it's implemented only for VI layers, but vendor code and
-documentation suggest UI layers can have them too. However, I haven't
-observed any SoC with such feature.
+Portage 7.3.6 du patch 6.12, aligne sur les trois points que la mesure du
+2026-12-02 a rendus necessaires (la version 2026 du meme travail, dans la
+serie LibreELEC, les confirme tous les trois) :
 
-Portage sur Linux 7.3.6 + série Armbian : le driver sun4i a été
-refactorisé depuis la 6.12, ce patch ne réécrit donc que ce qui a bougé.
-Le programme de registres AFBC (sun50i_afbc.c) reste identique à la v7
-amont.
+  1. Base du decompresseur. DE3 le place a +0x300 dans le bloc de canal,
+     DE33 a **+0x5000** (le 6.12 renvoyait +0x4000, qui est l'adresse du
+     VSU : les ecritures AFBC detruisaient la configuration du scaler et
+     le commit KMS ne se terminait plus).
+  2. `SUN50I_FBD_FMT_SEQ` = 0x3210, l'ordre canonique de decompression des
+     blocs, que le 6.12 n'ecrivait pas.
+  3. `afbc_mask` dans la config de couche : DE33 ne fournit pas de
+     decompresseur sur tous les canaux physiques. H616 n'en a qu'un, sur
+     le canal 0. L'exposer partout fait choisir a Kodi un plan sans
+     decompresseur, et le DE se fige.
 
-  - sun50i_afbc_get_base(), sun50i_afbc_format_mod_supported(),
-    sun50i_afbc_atomic_update() et sun50i_afbc_disable() prennent un
-    `struct sun8i_layer *` au lieu de `(struct sun8i_mixer *, unsigned
-    int channel)` : sun8i_channel_base() (sun8i_mixer.h:294) et la
-    configuration de couche (layer->cfg, sun8i_mixer.h:272) sont portées
-    par la couche, et les registres viennent de layer->regs.
-  - sun8i_vi_layer_disable() (sun8i_vi_layer.c:23) appelle
-    sun50i_afbc_disable() pour les DE3 et plus : c'est le point de
-    passage unique du plan désactivé, au lieu du test inline de
-    l'original.
-  - sun8i_vi_layer_update_coord() (sun8i_vi_layer.c:63) perd mixer,
-    channel, overlay et zpos, et prend un booléen `afbc` ; les deux
-    conditions de « coarse scaling » deviennent `!afbc && ...`.
-  - sun8i_vi_layer_atomic_update() (sun8i_vi_layer.c:268) utilise
-    drm_atomic_get_new_plane_state() et `struct drm_atomic_commit`
-    (drm_atomic.h:483, renommé depuis 6.12) ; l'état AFBC est décidé sur
-    new_state->fb.
-  - sun8i_csc_set_ccsc() n'existe plus : sun8i_csc_config()
-    (sun8i_csc.c:296) est appelé une seule fois, après la branche AFBC.
-  - sun8i_vi_layer_atomic_check() (sun8i_vi_layer.c:228) saute
-    sun8i_mixer_drm_format_to_hw() pour un buffer AFBC : les formats
-    AFBC-only (YUV420_8BIT, YUV420_10BIT, Y210) n'ont pas de code format
-    linéaire et la fonction renvoie -EINVAL (sun8i_mixer.c:257).
-  - les trois formats AFBC-only rejoignent sun8i_vi_layer_de3_formats[]
-    (sun8i_vi_layer.c:339), pas ..._de3_no_yuv_formats[] : sur DE33 sans
-    scaler (H616, scaler_mask = 0) le YUV reste masqué comme aujourd'hui,
-    AFBC RGB est exposé.
-  - la liste de modificateurs est choisie dans
-    sun8i_vi_layer_init_one() (sun8i_vi_layer.c:415) d'après
-    layer->cfg->de_type, donc sa signature ne bouge pas et
-    sun50i_planes.c reste intact.
-  - <drm/drm_print.h> est inclus explicitement pour DRM_DEBUG_DRIVER,
-    que 7.3 n'obtient plus transitivement.
-  - l'offset du bloc AFBC pour DE33 (+0x4000) est cohérent avec
-    DE33_VI_SCALER_UNIT_BASE (sun8i_vi_scaler.h:21), le VSU occupant
-    +0x3000 dans le bloc de canal.
+Le patch 6.12 ecrasait aussi la hauteur de bloc (`val =` au lieu de
+`val |=`), corrige ici.
 
-Deux bizarreries de la v7 amont sont conservées telles quelles, pour ne
-pas modifier le comportement de registres non testés ici :
-  - SUN50I_FBD_BLK_SIZE_HEIGHT() etait ecrase par l'affectation suivante
-    dans l'original 6.12 ; corrige ici en `|=` apres la mesure du 2026-12-02
-    (50 defauts IOMMU et commit KMS bloque des la configuration AFBC)
-    (`val =` au lieu de `val |=`) ;
-  - l'alpha global utilise `state->alpha >> 16` alors que
-    drm_plane_state.alpha est un u16 (drm_plane.h:131) et que le champ
-    fait 8 bits.
-Les deux sont des corrections d'une ligne si le matériel le confirme.
+Cote integration, le driver 7.3 a deplace la creation des plans dans
+sun50i_planes.c et porte la config par couche (`layer->cfg`) : les
+signatures suivent, le programme de registres est inchange.
 
-Vérifié : application propre (git apply --check et patch -p1 --dry-run)
-sur une copie de l'arbre 7.3.6 + série Armbian, et compilation
--fsyntax-only (clang 21, --target=aarch64-linux-gnu) des deux fichiers
-touchés, sans diagnostic nouveau par rapport à l'arbre non patché. Pas
-de test matériel : la programmation AFBC réelle reste à valider sur la
-carte.
-
-Signed-off-by: Jernej Skrabec <jernej.skrabec@gmail.com>
-Signed-off-by: Ryan Walklin <ryan@testtoast.com>
-Signed-off-by: nixelec <nixelec@localhost>
----
 diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
 index 85f16d3..f4730d4 100644
 --- a/drivers/gpu/drm/sun4i/Makefile
@@ -88,10 +44,10 @@ index 85f16d3..f4730d4 100644
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000..4e4e837
+index 0000000..b3d8c68
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,259 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -112,15 +68,10 @@ index 0000000..4e4e837
 +{
 +	u32 base = sun8i_channel_base(layer);
 +
-+	/*
-+	 * DE3 has the frame buffer decoder at +0x300 in the channel block.
-+	 * DE33 keeps it at +0x4000, just after the VSU (see
-+	 * DE33_VI_SCALER_UNIT_BASE in sun8i_vi_scaler.h).
-+	 */
 +	if (layer->cfg->de_type == SUN8I_MIXER_DE3)
-+		return base + SUN50I_AFBC_CH_OFFSET;
++		return base + SUN50I_AFBC_DE3_OFFSET;
 +
-+	return base + 0x4000;
++	return base + SUN50I_AFBC_DE33_OFFSET;
 +}
 +
 +bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
@@ -140,6 +91,12 @@ index 0000000..4e4e837
 +	}
 +
 +	if (layer->cfg->de_type == SUN8I_MIXER_DE2)
++		return false;
++
++	/* DE33 ne fournit pas de decompresseur sur tous les canaux physiques :
++	 * seul BIT(0) en a un sur H616. Exposer l'AFBC sur un canal qui n'en a
++	 * pas fige le DE (commit KMS qui ne se termine jamais, mesure du jour). */
++	if (!(layer->cfg->afbc_mask & BIT(layer->channel)))
 +		return false;
 +
 +	mode = AFBC_FORMAT_MOD_BLOCK_SIZE_16x16 |
@@ -179,6 +136,10 @@ index 0000000..4e4e837
 +	dma_addr_t dma_addr;
 +
 +	base = sun50i_afbc_get_base(layer);
++
++	/* Ordre canonique de decompression des blocs, comme la version 2026. */
++	regmap_write(layer->regs, SUN50I_FBD_FMT_SEQ(base),
++		     SUN50I_FBD_FMT_SEQ_CANONICAL);
 +
 +	src_w = drm_rect_width(&state->src) >> 16;
 +	src_h = drm_rect_height(&state->src) >> 16;
@@ -348,10 +309,10 @@ index 0000000..4e4e837
 +}
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.h b/drivers/gpu/drm/sun4i/sun50i_afbc.h
 new file mode 100644
-index 0000000..8e714b7
+index 0000000..94d5eec
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,93 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -362,7 +323,10 @@ index 0000000..8e714b7
 +
 +#include <linux/types.h>
 +
-+#define SUN50I_AFBC_CH_OFFSET 0x300
++#define SUN50I_AFBC_DE3_OFFSET	0x300
++/* DE33 place le decompresseur juste apres le VSU, pas au-dessus : mesure
++ * du 2026-12-02, la version 2026 du patch de Jernej donne 0x5000. */
++#define SUN50I_AFBC_DE33_OFFSET	0x5000
 +
 +#define SUN50I_AFBC_RGBA_8888	0x02
 +#define SUN50I_AFBC_RGB_888	0x08
@@ -383,6 +347,9 @@ index 0000000..8e714b7
 +#define SUN50I_FBD_CTL_ALPHA_MODE_COMBINED	((2) << 2)
 +#define SUN50I_FBD_CTL_FBD_FCEN			BIT(1)
 +#define SUN50I_FBD_CTL_FBD_EN			BIT(0)
++
++#define SUN50I_FBD_FMT_SEQ(base)		((base) + 0x04)
++#define SUN50I_FBD_FMT_SEQ_CANONICAL		0x3210
 +
 +#define SUN50I_FBD_SIZE(base)			((base) + 0x08)
 +#define SUN50I_FBD_SIZE_HEIGHT(v)		(((v) - 1) << 16)
@@ -439,8 +406,34 @@ index 0000000..8e714b7
 +void sun50i_afbc_disable(struct sun8i_layer *layer);
 +
 +#endif
+diff --git a/drivers/gpu/drm/sun4i/sun50i_planes.c b/drivers/gpu/drm/sun4i/sun50i_planes.c
+index 40bcfe9..4246231 100644
+--- a/drivers/gpu/drm/sun4i/sun50i_planes.c
++++ b/drivers/gpu/drm/sun4i/sun50i_planes.c
+@@ -30,6 +30,8 @@ static const struct sun50i_planes_quirks sun50i_h616_planes_quirks = {
+ 	},
+ 	.cfg = {
+ 		.de_type	= SUN8I_MIXER_DE33,
++		/* Un seul decompresseur AFBC sur H616, sur le canal 0. */
++		.afbc_mask	= BIT(0),
+ 		/*
+ 		 * TODO: All planes support scaling, but driver needs
+ 		 * improvements to properly support it.
+diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+index 4d599cd..4eeefaf 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+@@ -206,6 +206,8 @@ enum sun8i_mixer_type {
+  *	Most DE2 cores has FCC. If number of VI planes is one, enable this.
+  */
+ struct sun8i_layer_cfg {
++	/* Bitmask des canaux physiques dotes d'un decompresseur AFBC. */
++	unsigned int		afbc_mask;
+ 	unsigned int	vi_scaler_num;
+ 	int		scaler_mask;
+ 	int		ccsc;
 diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
-index cf9a8bf..1f26bb0 100644
+index cf9a8bf..a57abe9 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
 @@ -11,10 +11,12 @@
@@ -621,11 +614,20 @@ index cf9a8bf..1f26bb0 100644
  	const u32 *formats;
  	int ret;
  
-@@ -448,17 +509,18 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
+@@ -448,17 +509,27 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
  			formats = sun8i_vi_layer_de3_no_yuv_formats;
  			format_count = ARRAY_SIZE(sun8i_vi_layer_de3_no_yuv_formats);
  		}
-+		modifiers = sun50i_layer_de3_modifiers;
++		/*
++		 * DE33 ne fournit pas de decompresseur sur tous les canaux
++		 * physiques : n'annoncer l'AFBC que la ou il existe. Sinon
++		 * Kodi selectionne un plan incapable de le decoder et le DE
++		 * se fige (commit KMS qui ne se termine jamais).
++		 */
++		if (layer->cfg->afbc_mask & BIT(phy_index))
++			modifiers = sun50i_layer_de3_modifiers;
++		else
++			modifiers = sun8i_layer_modifiers;
  	} else {
  		formats = sun8i_vi_layer_formats;
  		format_count = ARRAY_SIZE(sun8i_vi_layer_formats);
