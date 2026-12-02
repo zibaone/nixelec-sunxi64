@@ -165,7 +165,13 @@ in
       restartIfChanged = false;
       environment = {
         HOME = "/var/lib/kodi";
-        KODI_HOME = "/var/lib/kodi";
+        # KODI_HOME ne doit PAS être posé : cette variable désigne la racine
+        # d'installation de Kodi (celle qui contient `system/settings/`). La
+        # pointer sur le profil utilisateur vide le registre de réglages, et
+        # `CAdvancedSettings::OnSettingsLoaded` déréférence alors un nul :
+        # SIGSEGV en 2,7 s, mesuré le 2026-12-02. C'était la cause des trois
+        # symptômes (pas de web, pas d'ES, pas de lecture), pas le mot de passe.
+        XDG_RUNTIME_DIR = "/run/kodi";
         V4L2_REQUEST_AFBC = if cfg.afbc then "1" else "0";
         PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
       };
@@ -176,6 +182,11 @@ in
         # le mode du nouveau fichier vient de l'umask, pas de l'ancien (mesure
         # du kiosque, 600 → 644 en 5 s sans cette ligne).
         UMask = "0077";
+        # XDG_RUNTIME_DIR=/run/kodi (posé plus haut) doit exister et
+        # appartenir à kodi, sinon EGL/GBM n'ont pas de répertoire de
+        # session à eux.
+        RuntimeDirectory = "kodi";
+        RuntimeDirectoryMode = "0700";
         # Le siège logind, et donc la maîtrise DRM.
         PAMName = "login";
         TTYPath = "/dev/tty1";
