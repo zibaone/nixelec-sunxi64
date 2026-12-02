@@ -82,10 +82,12 @@
       ../modules/bench-kodi.nix
       {
         nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-media;
-        # Le Kodi à mesurer : la branche du backport AFBC, dont le nixpkgs est
-        # notre pin — c'est donc exactement le binaire déjà en cache.
+        # Le Kodi à mesurer : `kodi-kiosk`, exactement ce que consomme le
+        # profil `kodi-standalone` de la flotte — pas le `kodi` générique, qui
+        # est construit contre un autre nixpkgs (overlay kiosque absent) et ne
+        # se comporte pas pareil (serveur web notamment).
         nixelec.benchKodi.enable = true;
-        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
         boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
           "console=ttyS0,115200"
           "cma=512M"
