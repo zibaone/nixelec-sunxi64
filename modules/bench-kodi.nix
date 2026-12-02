@@ -1,16 +1,17 @@
-# Kiosque de banc : Kodi sur tty1, en session logind, avec le média de mesure
-# dans la fermeture.
+# Kiosque de banc : Kodi sur tty1, dans une session logind, avec le média de
+# mesure dans la fermeture.
 #
-# Ce n'est pas le kiosque de production — celui-là vit dans `nixelec-kiosk` et
-# n'a rien à faire ici. C'est l'outil qui rend une mesure d'affichage
-# reproductible : même noyau, même Kodi, même fichier, même environnement à
-# chaque démarrage, sans rien taper sur la carte.
+# Ce n'est pas le kiosque de production — celui-là vit dans `nixelec-kiosk`.
+# Mais il en copie l'unité et la recette de réglages, parce que ce sont elles
+# qui marchent sur les cartes : `PAMName=login` + `TTYPath=/dev/tty1` placent
+# Kodi dans une vraie session, ce qui lui donne le siège logind et donc la
+# maîtrise DRM. Sans ça `CWinSystemGbm::InitWindowSystem` échoue (`failed to
+# initialize Atomic DRM`), Kodi abandonne son initialisation, et l'on n'a ni
+# plan vidéo, ni serveur web, ni lecture — trois symptômes pour une cause.
 #
-# Pourquoi une unité et pas un `kodi` lancé à la main : la maîtrise DRM. Un
-# processus lancé depuis un shell SSH n'appartient à aucun siège logind ; la
-# console framebuffer garde alors le CRTC, `drmSetMaster` répond EBUSY, Kodi se
-# rabat sur le rendu GL et aucun plan vidéo n'est jamais utilisé. `PAMName=login`
-# place Kodi dans une vraie session, ce qui lui donne le siège et donc la carte.
+# Les réglages sont posés par xmlstarlet comme dans `kodi-settings` : valeur
+# explicite et suppression de `default="true"`, sinon Kodi ignore le texte et
+# reprend sa valeur compilée. Le serveur web exige un mot de passe non vide.
 {
   config,
   lib,
@@ -21,9 +22,9 @@
 let
   cfg = config.nixelec.benchKodi;
 
-  # Mires SMPTE 4K50 10 bits, 400 images : le fichier qui a servi aux mesures
-  # AFBC/P010. Construit à la compilation, donc identique d'un démarrage à
-  # l'autre — une mesure ne dépend pas de ce qu'on a pensé à copier.
+  # Mires SMPTE 4K50 10 bits, 400 images. Construit à la compilation, donc
+  # identique d'un démarrage à l'autre — une mesure ne dépend pas de ce qu'on
+  # a pensé à copier sur la carte.
   media =
     pkgs.runCommand "bench-4k50-main10.mkv"
       {
@@ -36,6 +37,53 @@ let
           -x265-params "log-level=error:keyint=50:bframes=0" -tag:v hvc1 "$out"
       '';
 
+  # Gabarit minimal : Kodi complète les réglages manquants avec ses défauts et
+  # réécrit le fichier à l'arrêt. C'est ce que fait le kiosque quand
+  # guisettings.xml est absent ou vide (un arrêt brutal peut le laisser vide).
+  # `xmlstarlet -u` sur un nœud absent ne fait rien et le signale pas, d'où le
+  # gabarit qui contient déjà tous les `<setting>` à modifier.
+  guisettingsTemplate = pkgs.writeText "bench-guisettings.xml" ''
+    <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+    <settings version="2">
+        <setting id="services.webserver" default="true">false</setting>
+        <setting id="services.esallinterfaces" default="true">false</setting>
+        <setting id="services.webserverauthentication" default="true">true</setting>
+        <setting id="services.webserverusername" default="true">kodi</setting>
+        <setting id="services.webserverpassword" default="true" />
+        <setting id="services.webserverport" default="true">8080</setting>
+        <setting id="services.webserverssl" default="true">false</setting>
+        <setting id="services.zeroconf" default="true">true</setting>
+        <setting id="audiooutput.guisoundmode" default="true">1</setting>
+        <setting id="lookandfeel.soundskin" default="true">resource.uisounds.kodi</setting>
+    </settings>
+  '';
+
+  applySettings = pkgs.writeShellScript "bench-kodi-settings" ''
+    set -eu
+    settings=/var/lib/kodi/.kodi/userdata/guisettings.xml
+    ${pkgs.coreutils}/bin/install -d -o kodi -g users -m 0700 "$(dirname "$settings")"
+    if [ ! -s "$settings" ]; then
+      ${pkgs.coreutils}/bin/install -o kodi -g users -m 0600 ${guisettingsTemplate} "$settings"
+    fi
+    ${pkgs.xmlstarlet}/bin/xmlstarlet ed -L \
+      -u "//setting[@id='services.webserver']" -v true \
+      -u "//setting[@id='services.esallinterfaces']" -v true \
+      -u "//setting[@id='services.webserverauthentication']" -v true \
+      -u "//setting[@id='services.webserverusername']" -v "kodi" \
+      -u "//setting[@id='services.webserverpassword']" -v "${cfg.webServerPassword}" \
+      -u "//setting[@id='services.webserverport']" -v "8080" \
+      -u "//setting[@id='services.webserverssl']" -v false \
+      -u "//setting[@id='services.zeroconf']" -v true \
+      -u "//setting[@id='audiooutput.guisoundmode']" -v 0 \
+      -u "//setting[@id='lookandfeel.soundskin']" -v "" \
+      -d "//setting[@id='services.webserver']/@default" \
+      -d "//setting[@id='services.esallinterfaces']/@default" \
+      -d "//setting[@id='services.webserverpassword']/@default" \
+      -d "//setting[@id='audiooutput.guisoundmode']/@default" \
+      -d "//setting[@id='lookandfeel.soundskin']/@default" \
+      "$settings"
+  '';
+
   # Échantillonne l'état des plans DRM pendant la lecture. Les 8 s de média
   # passent vite : sans ça, la question « le plan vidéo a-t-il porté une image »
   # se répond à l'œil, et ce n'est pas une mesure.
@@ -45,11 +93,11 @@ let
     i=0
     while [ "$i" -lt 600 ]; do
       for p in 35 41 45 50 56 62; do
-        st=$(sed -n "/^plane\[$p\]/,/rotation/p" /sys/kernel/debug/dri/0/state 2>/dev/null \
-             | grep -E 'crtc=|fb=' | tr '\n' ' ' | tr '\t' ' ')
+        st=$(${pkgs.gnused}/bin/sed -n "/^plane\[$p\]/,/rotation/p" /sys/kernel/debug/dri/0/state 2>/dev/null \
+             | ${pkgs.gnugrep}/bin/grep -E 'crtc=|fb=' | ${pkgs.coreutils}/bin/tr '\n' ' ' | ${pkgs.coreutils}/bin/tr '\t' ' ')
         echo "$p $st" >> "$out"
       done
-      sleep 0.2
+      ${pkgs.coreutils}/bin/sleep 0.2
       i=$((i + 1))
     done
   '';
@@ -71,6 +119,16 @@ in
         Passe `V4L2_REQUEST_AFBC=1` au décodeur. À laisser à `false` tant que le
         décompresseur AFBC du plan n'est pas implémenté côté DRM : le décodage
         est plus rapide, mais l'écran est noir.
+      '';
+    };
+
+    webServerPassword = lib.mkOption {
+      type = lib.types.str;
+      default = "bench";
+      description = ''
+        Mot de passe du serveur JSON-RPC (utilisateur `kodi`). Non vide par
+        obligation : Kodi ne démarre pas son serveur web sans lui, et le kiosque
+        désactive explicitement le service dans ce cas.
       '';
     };
   };
@@ -96,38 +154,52 @@ in
     # Le profil Kodi contient kodi.log et les bases ; il doit appartenir à
     # l'utilisateur qui lance le lecteur, sinon Kodi sort sans rien écrire.
     systemd.tmpfiles.rules = [
-      "d /var/lib/kodi 0700 kodi kodi -"
-      "d /var/lib/kodi/.kodi 0700 kodi kodi -"
+      "d /var/lib/kodi 0700 kodi users -"
+      "d /var/lib/kodi/.kodi 0700 kodi users -"
     ];
+
+    systemd.services.bench-kodi-settings = {
+      description = "Réglages Kodi du banc (serveur web, sons d'interface)";
+      requiredBy = [ "kodi.service" ];
+      before = [ "kodi.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = applySettings;
+      };
+    };
 
     systemd.services.kodi = {
       description = "Kodi (banc de mesure 4K)";
       wantedBy = [ "multi-user.target" ];
+      after = [
+        "systemd-user-sessions.service"
+        "bench-kodi-settings.service"
+      ];
+      requires = [ "bench-kodi-settings.service" ];
       conflicts = [ "getty@tty1.service" ];
-      after = [ "systemd-user-sessions.service" ];
+      restartIfChanged = false;
       environment = {
         HOME = "/var/lib/kodi";
         KODI_HOME = "/var/lib/kodi";
-        XDG_RUNTIME_DIR = "/run/kodi";
-        # Les wrappers de Kodi appellent `date`, `id` et `tr` : sans PATH, ils
-        # échouent en boucle (« command not found ») avant d'atteindre Kodi.
-        PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
         V4L2_REQUEST_AFBC = if cfg.afbc then "1" else "0";
+        PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
       };
       serviceConfig = {
         User = "kodi";
-        Group = "kodi";
-        RuntimeDirectory = "kodi";
-        RuntimeDirectoryMode = "0700";
-        # `kodi --standalone` plutôt que `kodi-standalone` : le wrapper gère un
-        # VT et relance en boucle, et il est le premier à casser quand
-        # l'environnement est minimal.
-        #
-        # Mesuré le 2026-12-02 : ce build ignore l'argument fichier (aucune
-        # ligne « Opening stream »), et son serveur JSON-RPC ne démarre pas
-        # malgré `services.webserver` à true. La lecture reste donc à
-        # déclencher autrement — voir docs/backlog #70.
-        ExecStart = "${cfg.package}/bin/kodi --standalone ${media}";
+        Group = "users";
+        # Kodi réécrit guisettings.xml par renommage d'un fichier temporaire :
+        # le mode du nouveau fichier vient de l'umask, pas de l'ancien (mesure
+        # du kiosque, 600 → 644 en 5 s sans cette ligne).
+        UMask = "0077";
+        # Le siège logind, et donc la maîtrise DRM.
+        PAMName = "login";
+        TTYPath = "/dev/tty1";
+        TTYReset = "yes";
+        TTYVHangup = "yes";
+        StandardInput = "tty";
+        StandardOutput = "journal";
+        StandardError = "journal";
+        ExecStart = "${cfg.package}/bin/kodi --standalone --windowing=gbm ${media}";
         Restart = "no";
       };
     };
