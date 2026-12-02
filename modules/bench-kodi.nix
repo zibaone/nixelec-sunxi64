@@ -172,6 +172,12 @@ in
         # SIGSEGV en 2,7 s, mesuré le 2026-12-02. C'était la cause des trois
         # symptômes (pas de web, pas d'ES, pas de lecture), pas le mot de passe.
         XDG_RUNTIME_DIR = "/run/kodi";
+        # Kodi rend en GBM : sans cette variable, son initialisation reste
+        # bloquée en attente d'un fence DRM (`drm_syncobj_wait_ioctl`), le
+        # thread principal passe en D et aucun service ne démarre — ni 8080,
+        # ni 9777. Mesuré le 2026-12-02 ; le contournement est celui du
+        # kiosque (`disableAsyncFence`), pas une invention du banc.
+        KODI_GBM_DISABLE_ASYNC_FENCE = "1";
         V4L2_REQUEST_AFBC = if cfg.afbc then "1" else "0";
         PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
       };
