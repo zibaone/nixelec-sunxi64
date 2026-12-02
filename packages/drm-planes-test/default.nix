@@ -1,4 +1,9 @@
-{ lib, stdenv, libdrm, pkg-config }:
+{
+  lib,
+  stdenv,
+  libdrm,
+  pkg-config,
+}:
 
 stdenv.mkDerivation {
   pname = "drm-planes-test";
