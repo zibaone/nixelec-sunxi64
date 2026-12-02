@@ -52,7 +52,7 @@ struct opts {
 static void usage(const char *prog)
 {
 	fprintf(stderr,
-		"usage: %s [-c card] [-f nv12|p010] [-s WxH] [-t WxH] [-d s] [-y]\n",
+		"usage: %s [-c card] [-f nv12|p010|xr24] [-s WxH] [-t WxH] [-d s] [-y]\n",
 		prog);
 }
 
@@ -149,6 +149,84 @@ static void draw_pattern(void *base, unsigned w, unsigned h, unsigned pitch,
 	}
 }
 
+/* Mire RGB 32 bits : memes barres, en couleurs directes. */
+static void draw_rgb_pattern(void *base, unsigned w, unsigned h, unsigned pitch)
+{
+	enum { bars = 8 };
+	static const uint32_t rgb[bars] = {
+		0xffffffff, 0xffff0000, 0xff00ff00, 0xff0000ff,
+		0xffffff00, 0xff00ffff, 0xffff00ff, 0xff808080,
+	};
+	unsigned x, y;
+
+	for (y = 0; y < h; y++) {
+		uint8_t *row = (uint8_t *)base + (size_t)y * pitch;
+		uint32_t *px = (uint32_t *)row;
+
+		for (x = 0; x < w; x++) {
+			unsigned on_frame = (x == 0 || y == 0 || x == w - 1 ||
+					     y == h - 1);
+			unsigned on_cross = (x == w / 2 || y == h / 2) &&
+					    (x % 16 < 2 || y % 16 < 2);
+
+			px[x] = on_frame ? 0xffffffff
+				 : on_cross ? 0xff000000
+					    : rgb[(x * bars) / w];
+		}
+	}
+}
+
+
+/* Affiche les proprietes du plan et force `zpos` au maximum : sans ca, un
+ * plan overlay reste derriere le plan primaire opaque de la console (ou
+ * derriere le plan GUI de Kodi, qui se declare a zpos 2) et l'image existe
+ * sans jamais etre visible. Mesure du 2026-12-02 : plan programme, commit
+ * sans erreur, ecran inchange. */
+static int force_top_zpos(int fd, uint32_t plane_id)
+{
+	drmModeObjectProperties *props;
+	uint32_t zpos_id = 0, alpha_id = 0;
+	uint64_t zpos_max = 0;
+
+	props = drmModeObjectGetProperties(fd, plane_id, DRM_MODE_OBJECT_PLANE);
+	if (!props)
+		return -1;
+
+	for (uint32_t i = 0; i < props->count_props; i++) {
+		drmModePropertyRes *prop = drmModeGetProperty(fd, props->props[i]);
+
+		if (!prop)
+			continue;
+		if (!strcmp(prop->name, "zpos")) {
+			zpos_id = prop->prop_id;
+			zpos_max = prop->values[1];
+		} else if (!strcmp(prop->name, "alpha")) {
+			alpha_id = prop->prop_id;
+		}
+		drmModeFreeProperty(prop);
+	}
+
+	if (alpha_id)
+		drmModeObjectSetProperty(fd, plane_id, DRM_MODE_OBJECT_PLANE,
+					 alpha_id, 0xffff);
+
+	drmModeFreeObjectProperties(props);
+
+	if (!zpos_id) {
+		fprintf(stderr, "pas de propriete zpos sur ce plan\n");
+		return -1;
+	}
+	if (drmModeObjectSetProperty(fd, plane_id, DRM_MODE_OBJECT_PLANE,
+				     zpos_id, zpos_max)) {
+		fprintf(stderr, "zpos : %s\n", strerror(errno));
+		return -1;
+	}
+
+	printf("zpos      : force a %llu (opacite maximale)\n",
+	       (unsigned long long)zpos_max);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	struct opts o = {
@@ -210,6 +288,10 @@ int main(int argc, char **argv)
 	} else if (!strcmp(o.format, "p010")) {
 		fourcc = DRM_FORMAT_P010;
 		bpp = 16;
+	} else if (!strcmp(o.format, "xr24")) {
+		/* Temoin : RGB sur le meme plan, sans passer par le scaler. */
+		fourcc = DRM_FORMAT_XRGB8888;
+		bpp = 32;
 	} else {
 		fprintf(stderr, "format inconnu : %s\n", o.format);
 		return 2;
@@ -220,6 +302,12 @@ int main(int argc, char **argv)
 		fprintf(stderr, "open %s : %s\n", o.card, strerror(errno));
 		return 1;
 	}
+
+	/* Poser un plan exige d'être maître DRM : sans ça le noyau répond
+	 * EACCES, ce qui n'a rien à voir avec le format ou le scaler. */
+	if (drmSetMaster(fd))
+		fprintf(stderr, "avertissement : drmSetMaster : %s\n",
+			strerror(errno));
 
 	res = drmModeGetResources(fd);
 	if (!res) {
@@ -300,7 +388,7 @@ int main(int argc, char **argv)
 	/* Tampon : le plan chroma suit le plan luma, donc on réserve une
 	 * hauteur de 1,5× et la même foulée pour les deux. */
 	dumb.width = o.src_w;
-	dumb.height = o.src_h * 3 / 2;
+	dumb.height = (bpp == 32) ? o.src_h : o.src_h * 3 / 2;
 	dumb.bpp = bpp;
 	if (drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &dumb)) {
 		fprintf(stderr, "CREATE_DUMB %ux%u bpp=%u : %s\n", o.src_w,
@@ -337,7 +425,10 @@ int main(int argc, char **argv)
 		}
 	}
 
-	draw_pattern(map, o.src_w, o.src_h, dumb.pitch, bpp == 16 ? 16 : 8);
+	if (bpp == 32)
+		draw_rgb_pattern(map, o.src_w, o.src_h, dumb.pitch);
+	else
+		draw_pattern(map, o.src_w, o.src_h, dumb.pitch, bpp == 16 ? 16 : 8);
 	msync(map, dumb.size, MS_SYNC);
 
 	printf("fb        : %u  handle %u  pitch %u  taille %llu octets\n", fb_id,
@@ -368,6 +459,8 @@ int main(int argc, char **argv)
 		}
 	}
 
+	force_top_zpos(fd, plane->plane_id);
+
 	printf("mire affichée %u s — la barre la plus claire est en haut à droite,\n",
 	       o.seconds);
 	printf("le cadre blanc et la croix doivent être nets, non bavés.\n");
@@ -392,6 +485,7 @@ out:
 	drmModeFreePlaneResources(pres);
 	drmModeFreeCrtc(crtc);
 	drmModeFreeResources(res);
+	drmDropMaster(fd);
 	close(fd);
 	return ret;
 }
