@@ -1,0 +1,94 @@
+# Phase 1 du chantier 4K : ce qui est prouvé, et où s'arrête la preuve
+
+> **État au 2026-12-02.** Cette page fige la première phase : elle décrit ce
+> qui a été **mesuré sur la Zero 3 de banc**, ce qui reste expérimental, et ce
+> que la phase 2 doit importer. Elle ne remplace pas le backlog (#70) pour
+> l'historique des essais, elle le résume pour décider.
+
+## 1. Ce qui marche, et comment le vérifier
+
+### Le scaler DE33 scanne une image
+
+C'était la question ouverte de tout le chantier : les plans VI du H616
+exposent-ils réellement un chemin d'affichage YUV ? Réponse : oui, à condition
+de déclarer scalables les canaux VI (`scaler_mask = 0x7`) et de poser le plan
+**au-dessus** du plan primaire.
+
+```
+# Sur le banc, Kodi arrêté (il tient la maîtrise DRM)
+drm-planes-test -f nv12 -s 3840x2160 -t 1920x1080 -d 20
+```
+
+Attendu : huit barres colorées nettes dans le quart haut-gauche de l'écran
+(mode 4K), cadre blanc et croix au centre. Mesuré identique en `-f p010`
+(10 bits) et en agrandissement `-s 1920x1080 -t 3840x2160`.
+
+L'outil imprime aussi l'état réel du plan après `SetPlane` (`fb_id`,
+`crtc_id`) : c'est la preuve écrite, l'écran n'étant que la confirmation.
+
+### Trois pièges qui ont coûté la journée, et qu'il ne faut pas réapprendre
+
+1. **`drmSetMaster()` est obligatoire** pour un outil hors session : sans lui
+   le noyau répond `EACCES`, ce qui n'a rien à voir avec le format testé.
+2. **`zpos`** : un plan overlay hérite d'un `zpos` inférieur à celui du plan
+   primaire opaque de la console, donc l'image existe sans être visible. Kodi
+   journalise exactement la même chose (`video plane zpos 0` contre
+   `gui plane zpos 2`) — c'est l'explication de l'écran noir de G2.
+3. **Les `commit wait timed out` ne viennent pas du plan VI** : ils
+   apparaissent quand deux clients se disputent la maîtrise DRM. Avec un
+   arrêt propre de Kodi, les commits du plan VI passent sans une erreur.
+
+### Où en est le décodage
+
+| contenu | décodage | affichage |
+|---|---|---|
+| 1080p H.264 | 142 img/s | GL, temps réel |
+| 4K30 8 bits | 46,8 img/s | plan VI possible (NV12), non câblé dans Kodi |
+| 4K50 Main10 P010 | 17,3 img/s | plan VI possible (P010), trop lent pour 50 i/s |
+| 4K50 Main10 AFBC | 62 img/s | **non affichable** (voir §2) |
+
+## 2. Ce qui reste expérimental
+
+`packages.aarch64-linux.kernel-sunxi64-media-afbc` ajoute le décompresseur
+AFBC des canaux VI (bloc FBD). Il **ne sort pas d'image** au 2026-12-02 :
+
+- il s'applique proprement et les trois bugs connus du patch d'origine sont
+  corrigés (base `+0x5000` et non `+0x4000`, `FMT_SEQ = 0x3210`,
+  `afbc_mask = BIT(0)` pour le H616) ;
+- les défauts IOMMU en rafale ont disparu, ce qui confirme ces corrections ;
+- mais Kodi rejette le buffer à l'import EGL
+  (`CEGLImage::SupportsFormatAndModifier`), et des `flip_done timed out`
+  persistent sur le CRTC du GUI.
+
+`kernel-sunxi64-media` (**sans** AFBC) reste donc l'état de référence, et le
+banc tourne avec `nixelec.benchKodi.afbc = false`.
+
+## 3. Phase 2 : importer la pile DRM 2026
+
+La référence est la série Allwinner de LibreELEC :
+`projects/Allwinner/patches/linux/`, patches **0201 à 0259** pour ce qui nous
+concerne. Elle porte le DE33 fait proprement, là où nous avons trois
+retouches :
+
+| LibreELEC | Ce que ça remplace chez nous |
+|---|---|
+| `0229-drm-sun4i-Add-hardware-RCQ-submission-for-DE33` | écriture MMIO directe : c'est la couche qui manque pour synchroniser les registres |
+| `0231-drm-sun4i-Enable-DE33-plane-scalers` | notre `scaler_mask = 0x7` |
+| `0246-drm-sun4i-Allocate-AFBC-framebuffer-metadata` … `0250-…-Enable-AFBC-on-H616` | notre portage AFBC |
+| `0251-drm-sun4i-Handle-page-flips-without-TCON-vblank` | les `flip_done timed out` |
+| `0241-drm-sun4i-Add-DE33-AYUV-plane-support` | les formats YUV des plans |
+
+Ordre de travail : importer dans `nixbian` (couche de famille) plutôt que
+dans le spike, une fois la série validée sur le banc — sinon on empile deux
+implémentations concurrentes du même driver.
+
+## 4. Ce qu'il ne faut pas faire
+
+- **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
+  flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
+  produirait des tampons que rien ne peut scanner, et Kodi retomberait sur GL.
+- **Ne pas déployer** avant que les sept critères du backlog #70 soient tous
+  satisfaits, dont celui qui a piégé tout le monde : l'image **visible et
+  juste**, pas seulement le plan programmé.
+- **Ne pas conclure d'un build vert** : le portage AFBC compilait, annonçait
+  ses modificateurs dans `IN_FORMATS`, et ne sortait aucune image.
