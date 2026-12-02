@@ -240,6 +240,15 @@ let
         "${patchDir}/media-7.3-vi-yuv/0001-drm-sun4i-de33-declare-vi-channels-scalable.patch"
       ];
 
+      # Décompression AFBC côté DE33 (bloc FBD des canaux VI) : sans elle,
+      # un buffer AFBC 10 bits (sortie Cedrus VP9/HEVC) ne peut pas être
+      # scanné par le display engine. Portage du patch 6.12 de Jernej
+      # Skrabec sur 7.3.6 ; voir l'en-tête du patch pour les hunks réécrits
+      # (layer->cfg, sun8i_csc_config, saut du format_to_hw en AFBC).
+      afbcPatches = [
+        "${patchDir}/media-7.3-afbc/0001-drm-sun4i-de3-implement-afbc.patch"
+      ];
+
       kernel = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
@@ -247,7 +256,7 @@ let
           if spike then
             boardPatches ++ spikePatches
           else if media then
-            mediaVendorPatches ++ spikePatches ++ viYuvPatches
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ afbcPatches
           else
             localPatches ++ vendorPatches;
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
