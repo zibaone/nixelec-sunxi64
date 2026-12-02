@@ -63,7 +63,20 @@ AFBC des canaux VI (bloc FBD). Il **ne sort pas d'image** au 2026-12-02 :
 `kernel-sunxi64-media` (**sans** AFBC) reste donc l'état de référence, et le
 banc tourne avec `nixelec.benchKodi.afbc = false`.
 
-## 3. Phase 2 : importer la pile DRM 2026
+## 3. État des commits (fin de phase 1)
+
+| Dépôt | Branche | Commit | Contenu |
+|---|---|---|---|
+| `nixelec-spike` | `spike/h618-7.3-4k` | `d6f2a0b` | AFBC sorti du profil par défaut, variante `kernel-sunxi64-media-afbc`, banc en `afbc = false` |
+| `nixelec-spike` | idem | `249f0c1` | les trois corrections AFBC (base 0x5000, FMT_SEQ, afbc_mask) |
+| `nixelec-spike` | idem | `3ef552a`, `dca0cd7` | `drm-planes-test` : mire, `zpos`, listing `IN_FORMATS` |
+| `nixelec-docs` | `docs/h618-backlog` | `2f4f140` | cette page |
+
+`nix flake check --system x86_64-linux --no-build` passe sur `d6f2a0b`.
+Le noyau validé est `kernel-sunxi64-media` : 46 patches, le patch VI en
+dernier, aucun patch AFBC.
+
+## 4. Phase 2 : importer la pile DRM 2026
 
 La référence est la série Allwinner de LibreELEC :
 `projects/Allwinner/patches/linux/`, patches **0201 à 0259** pour ce qui nous
@@ -82,7 +95,7 @@ Ordre de travail : importer dans `nixbian` (couche de famille) plutôt que
 dans le spike, une fois la série validée sur le banc — sinon on empile deux
 implémentations concurrentes du même driver.
 
-## 4. Ce qu'il ne faut pas faire
+## 5. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
