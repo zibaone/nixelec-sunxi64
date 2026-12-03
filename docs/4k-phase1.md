@@ -188,6 +188,36 @@ décoder sans erreur et produire des blocs mal disposés) et à mesurer la
 stabilité sur une lecture longue. C'est le seul critère du backlog #70 qui
 ne se lit pas dans un journal.
 
+## 8. Ce que l'A/B du 2026-12-03 a établi
+
+Trois lectures d'écran, même banc, même Kodi corrigé :
+
+| Chemin | Résultat |
+|---|---|
+| Plan natif, **8 bits** (NV12, H.264 4K) | **correct** — mire nette, couleurs justes |
+| Plan natif, **10 bits linéaire** (P010, HEVC Main10) | **bandes verticales vertes** |
+| Plan natif, **10 bits AFBC** | **écran bleu uniforme** |
+
+Deux conclusions, toutes deux mesurées hors de Kodi quand il le fallait :
+
+1. **Le 10 bits linéaire est cassé au niveau driver, pas dans Kodi.** Une mire
+   P010 4K→4K posée par `drm-planes-test`, Kodi arrêté, sort en bandes vertes.
+   Les Kodi patches sont donc innocents, et le chemin NV12 qui fonctionne
+   prouve que le plan natif est bien programmé par MMIO.
+2. **L'AFBC n'est pas seulement mal configuré : il n'est pas piloté.** La
+   référence 2026 programme le bloc FBD par `sun8i_rdma_write(layer->afbc_rdma,
+   …)`, alors que le portage 7.3 écrit `regmap_write(layer->regs,
+   SUN50I_FBD_CTL(base), …)`. Sur DE33 le décompresseur est derrière une
+   **RDMA** : les écritures MMIO ne l'atteignent pas, d'où un écran bleu
+   uniforme (constant) et non des blocs.
+
+C'est le même écart d'architecture que celui identifié pour la soumission
+(RCQ/RDMA) : `sun8i_rdma.c` n'existe pas en 7.3.6, et c'est lui qui manque.
+Piste de reprise : porter le bloc RDMA et router le FBD à travers lui, en
+suivant `0247`. Tant que ce n'est pas fait, le 10 bits correct reste le chemin
+**GLES** (image juste, ~20 img/s), et `V4L2_REQUEST_AFBC=1` doit rester hors
+du kiosque.
+
 ## 7. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
