@@ -228,7 +228,37 @@ suivant `0247`. Tant que ce n'est pas fait, le 10 bits correct reste le chemin
 **GLES** (image juste, ~20 img/s), et `V4L2_REQUEST_AFBC=1` doit rester hors
 du kiosque.
 
-## 7. Ce qu'il ne faut pas faire
+## 9. Preuve que le bloc FBD ignore l'MMIO
+
+Tant que l'AFBC était écran bleu, l'hypothèse « il faut la RDMA » restait une
+déduction de lecture de la série 2026. Elle est maintenant mesurée.
+
+Le regmap des plans (`/sys/kernel/debug/regmap/1100000.planes-planes/registers`)
+n'a pas de cache : sa lecture interroge le matériel. Le bloc FBD du canal 0 est
+à `sun8i_channel_base(0x1000) + SUN50I_AFBC_DE33_OFFSET(0x5000) = 0x6000`.
+Pendant une lecture AFBC réelle (`V4L2_REQUEST_AFBC=1`, deux acceptations
+`found plane format (YU10)` dans le journal Kodi, donc le chemin de code a bien
+tourné), les registres `0x6000` à `0x6014` lisent **tous zéro** — y compris
+`FBD_FMT_SEQ`, que le driver écrit à `0x3210` en dur.
+
+Autrement dit : `regmap_write(layer->regs, SUN50I_FBD_CTL(base), …)` n'atteint
+pas le décompresseur. Ce n'est pas un réglage faux, c'est une écriture qui
+n'arrive pas. Les couches VI, elles, latch par MMIO (la vidéo 8 bits s'affiche),
+donc c'est bien le bloc FBD qui est dans un autre domaine de commit.
+
+Côté série 2026, deux briques distinctes, à ne pas confondre :
+
+- `0223` : `sun8i_rdma.c` est un **shadow logiciel** — une liste de régions
+  réappliquées, pas un moteur ;
+- `0229` : ajoute la **soumission RCQ matérielle** pour DE33, qui est le
+  mécanisme par lequel le datapath prend réellement les valeurs.
+
+Reprise : établir si le bloc FBD exige la RCQ ou si son horloge/domaine n'est
+simplement pas ouvert en 7.3.6 (piste moins chère, à vérifier avant de porter
+la RCQ). Sinon, porter `0229` et router le FBD à travers elle, en suivant
+`0247`.
+
+## 10. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
