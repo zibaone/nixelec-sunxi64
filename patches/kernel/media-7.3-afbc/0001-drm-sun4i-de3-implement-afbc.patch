@@ -66,12 +66,16 @@ index 0000000..b3d8c68
 +
 +static u32 sun50i_afbc_get_base(struct sun8i_layer *layer)
 +{
-+	u32 base = sun8i_channel_base(layer);
++	/*
++	 * DE33 : le bloc FBD est a channel * DE33_CH_SIZE + 0x5000, sans le
++	 * DE33_CH_BASE (0x1000) que porte sun8i_channel_base(). Ajouter ce
++	 * 0x1000 ecrit une page trop loin et rien ne latch (mesure du
++	 * 2026-12-03 : 0x1106000 lu a zero alors que le driver y ecrivait).
++	 */
++	if (layer->cfg->de_type == SUN8I_MIXER_DE33)
++		return layer->channel * DE33_CH_SIZE + SUN50I_AFBC_DE33_OFFSET;
 +
-+	if (layer->cfg->de_type == SUN8I_MIXER_DE3)
-+		return base + SUN50I_AFBC_DE3_OFFSET;
-+
-+	return base + SUN50I_AFBC_DE33_OFFSET;
++	return sun8i_channel_base(layer) + SUN50I_AFBC_DE3_OFFSET;
 +}
 +
 +bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
