@@ -325,7 +325,10 @@ jobs:
           nix build "${override[@]}" -L --print-out-paths \
             .#packages.aarch64-linux.kernel-sunxi64-media \
             .#packages.aarch64-linux.kernel-sunxi64-media.modules \
-            .#packages.aarch64-linux.orangepizero3-media-toplevel > /tmp/kernel-media.paths
+            .#packages.aarch64-linux.orangepizero3-media-toplevel \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc.modules \
+            .#packages.aarch64-linux.orangepizero3-media-afbc-toplevel > /tmp/kernel-media.paths
           cat /tmp/kernel-media.paths
 
       - name: Push to the cache
