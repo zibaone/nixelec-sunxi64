@@ -156,6 +156,38 @@ de l'import EGL, jamais du noyau. Corrigé par
 enregistré en premier, le renderer natif déclinant de lui-même ce que le
 plan n'accepte pas.
 
+## 7. État au 2026-12-03 : AFBC à l'affichage mesuré
+
+Les deux correctifs Kodi (nix-v4l2-request, branche `feat/h618-afbc-kodi` :
+
+| Patch | Rôle |
+|---|---|
+| `0008-gbm-gui-plane-active-crtc` | restreint `FindGuiPlane` au CRTC de l'encodeur du connecteur |
+| `0009-drmprime-preferer-plan-natif` | défaut `useprimerenderer=DIRECT` et plan natif enregistré avant l'import EGL |
+
+Sur le banc, noyau `kernel-sunxi64-media` (sans AFBC) :
+
+- `FindGuiPlane - using crtc: 49`, GUI sur le plan 45, **zéro erreur noyau** ;
+- `FindVideoPlane - using video plane 35`, et le plan **porte les images**
+  (`fb=76/77/79` pendant la lecture, relevé par la sonde de plans) ;
+- durée : **16,2 s pour 8 s** — le décodeur 10 bits reste le facteur limitant
+  (~20 img/s sans AFBC).
+
+Avec la variante `orangepizero3-media-afbc` (noyau avec décompresseur et
+`V4L2_REQUEST_AFBC=1`) :
+
+- `CDRMPlane::SupportsFormatAndModifier - found plane format (YU10) and
+  modifier …` : Kodi accepte le buffer 10 bits **avec le modificateur AFBC**
+  et le plan 35 le scanne ;
+- durée : **9,26 s pour 8 s**, contre 18 s sans AFBC — l'AFBC décode et le
+  résultat traverse l'affichage sans import EGL ;
+- aucun `timed out`, aucun défaut de page, aucun défaut IOMMU.
+
+Reste à confirmer **visuellement** que l'image est juste (l'AFBC peut
+décoder sans erreur et produire des blocs mal disposés) et à mesurer la
+stabilité sur une lecture longue. C'est le seul critère du backlog #70 qui
+ne se lit pas dans un journal.
+
 ## 7. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
