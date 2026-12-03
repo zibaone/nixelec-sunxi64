@@ -316,6 +316,29 @@ next:
 }
 
 
+
+/* Geometrie reelle du framebuffer d'un plan : c'est le seul moyen de savoir ce
+ * que Kodi livre au plan natif (format, pitch, offsets). Un plan qui affiche
+ * des blocs alors que la mire du meme format sort nette a un probleme de
+ * geometrie, pas de decompresseur. */
+static void dump_fb(int fd, uint32_t fb_id)
+{
+	drmModeFB2 *f = drmModeGetFB2(fd, fb_id);
+
+	if (!f) {
+		printf("    fb %u : drmModeGetFB2 indisponible\n", fb_id);
+		return;
+	}
+	printf("    fb %u : %ux%u fmt=%c%c%c%c mod=0x%016llx pitches=%u/%u/%u offsets=%u/%u/%u\n",
+	       fb_id, f->width, f->height,
+	       f->pixel_format & 0xff, (f->pixel_format >> 8) & 0xff,
+	       (f->pixel_format >> 16) & 0xff, (f->pixel_format >> 24) & 0xff,
+	       (unsigned long long)f->modifier,
+	       f->pitches[0], f->pitches[1], f->pitches[2],
+	       f->offsets[0], f->offsets[1], f->offsets[2]);
+	drmModeFreeFB2(f);
+}
+
 /* Topologie : qui peut piloter quoi, et qui pilote quoi en ce moment.
  * C'est la question qui bloque l'AFBC : un plan ne traverse pas les CRTC,
  * et le seul canal dote d'un decompresseur est le canal 0 (mixer 0). */
@@ -373,6 +396,8 @@ static void dump_topology(int fd)
 			printf("plan %u : possible_crtcs=0x%x, crtc=%u, fb=%u\n",
 			       pl->plane_id, pl->possible_crtcs, pl->crtc_id,
 			       pl->fb_id);
+			if (pl->fb_id)
+				dump_fb(fd, pl->fb_id);
 			drmModeFreePlane(pl);
 		}
 		if (pr)
