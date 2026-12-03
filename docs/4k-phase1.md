@@ -113,19 +113,48 @@ base de code.
 
 ## 6. Le blocage restant, tel qu'il est mesuré
 
-Le décompresseur AFBC n'est pas seul en cause. Sur la carte :
+Le décompresseur AFBC n'était pas seul en cause, et le driver non plus.
+Deux verrous se sont succédé, tous deux **côté Kodi**, révélés par le relevé
+de topologie de `drm-planes-test -T` :
 
-- Kodi place son GUI sur **`crtc 66` (mixer 1)**, y compris console déliée
-  (`fbcon` unbind) — donc ce n'est pas une question de VT occupé.
-- Le seul canal avec décompresseur AFBC est le **canal 0**, donc le plan 35,
-  qui appartient à **`crtc 49` (mixer 0)**. Un plan ne traverse pas les CRTC.
-- C'est précisément `crtc-1` qui produit `vblank wait timed out` et
-  `flip_done timed out`.
+```
+CRTC 49 (mixer 0) : ACTIF 3840x2160
+CRTC 66 (mixer 1) : inactif, aucun connecteur
+HDMI-A 68 → encodeur 67 → crtc 49
+plan 35 (AFBC) : possible_crtcs = mixer 0
+plan 62 (GUI)  : possible_crtcs = mixer 1
+```
 
-Autrement dit : tant que la topologie DRM ne rend pas cohérent le choix
-mixer/CRTC (rôle des patches 0209 TCON-TOP et 0213 compatible H616 display
-engine de la série), l'AFBC ne peut pas être affiché — même parfaitement
-programmé. C'est un chantier driver, pas un réglage.
+L'HDMI est piloté par le mixer 0, et le seul canal doté d'un décompresseur
+est le canal 0 : plan 35, même mixer. La cohérence voulue existe donc dans
+le matériel.
+
+**Verrou 1 — le mauvais CRTC.** `CDRMUtils::FindGuiPlane()` collecte tous
+CRTC confondus le plan de plus haut identifiant qui ne supporte pas NV12,
+puis adopte son CRTC. Sur un SoC où tous les CRTC alimentent une sortie
+c'est un bon critère ; ici il désigne le plan 62 (mixer 1, sans sortie).
+Symptômes mesurés : aucune image, et `vblank wait timed out` /
+`flip_done timed out` faute de source de vblank sur ce CRTC.
+Corrigé par `0008-gbm-gui-plane-active-crtc.patch` (nix-v4l2-request) : la
+recherche est restreinte au CRTC de l'encodeur du connecteur.
+
+Après ce correctif : `FindGuiPlane - using crtc: 49`, GUI sur le plan 45,
+**zéro erreur noyau**. Le GUI est enfin sur le moteur qui alimente l'écran.
+
+**Verrou 2 — le renderer.** Le plan vidéo 35 reste pourtant à `fb=0`, et la
+lecture prend 18,5 s pour 8 s. Kodi enregistre deux renderers DRM PRIME :
+`drm_prime_gles` (import EGL, composition GPU) et `drm_prime` (plan natif) ;
+`CRenderManager` prend le premier dont la fabrique répond. Le réglage
+`videoplayer.useprimerenderer` vaut **1 (GLES) par défaut** et la fabrique
+native n'accepte que **0 (DIRECT)** : le plan natif n'est même pas candidat,
+et l'import EGL est de toute façon enregistré en premier.
+
+C'est ce chemin qui refuse l'AFBC : le message
+`CEGLImage::SupportsFormatAndModifier - modifier ARM_BLOCK_SIZE=16x16` vient
+de l'import EGL, jamais du noyau. Corrigé par
+`0009-drmprime-preferer-plan-natif.patch` : défaut à DIRECT et plan natif
+enregistré en premier, le renderer natif déclinant de lui-même ce que le
+plan n'accepte pas.
 
 ## 7. Ce qu'il ne faut pas faire
 
