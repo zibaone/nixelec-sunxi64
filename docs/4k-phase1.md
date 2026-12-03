@@ -211,6 +211,16 @@ Deux conclusions, toutes deux mesurées hors de Kodi quand il le fallait :
    **RDMA** : les écritures MMIO ne l'atteignent pas, d'où un écran bleu
    uniforme (constant) et non des blocs.
 
+Précision observée à l'écran (2026-12-03) : la déformation du 10 bits linéaire
+n'est pas figée — l'image reste parfois stable quelques secondes, puis part en
+lignes horizontales chaotiques. Avec **zéro défaut IOMMU** pendant la lecture
+(compté avant/après), ce n'est donc ni un débordement de tampon ni une page
+non mappée : la lecture reste dans la mémoire valide et c'est l'**interprétation
+du contenu** qui est fausse. Une mire statique donne des bandes vertes stables,
+une vidéo réelle donne du chaos intermittent : la corruption suit les valeurs
+de pixels, signature d'un désaccord de disposition binaire (profondeur/plan de
+chroma), pas d'une adresse.
+
 C'est le même écart d'architecture que celui identifié pour la soumission
 (RCQ/RDMA) : `sun8i_rdma.c` n'existe pas en 7.3.6, et c'est lui qui manque.
 Piste de reprise : porter le bloc RDMA et router le FBD à travers lui, en
