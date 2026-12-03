@@ -47,7 +47,7 @@ new file mode 100644
 index 0000000..b3d8c68
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,263 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
