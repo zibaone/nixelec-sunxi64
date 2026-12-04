@@ -59,6 +59,7 @@ let
       -u "//setting[@id='services.webserverport']" -v "8080" \
       -u "//setting[@id='services.webserverssl']" -v false \
       -u "//setting[@id='services.zeroconf']" -v true \
+      -u "//setting[@id='debug.showloginfo']" -v false \
       -u "//setting[@id='audiooutput.guisoundmode']" -v 0 \
       -u "//setting[@id='lookandfeel.soundskin']" -v "" \
       -d "//setting[@id='services.webserver']/@default" \
