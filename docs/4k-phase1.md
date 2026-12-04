@@ -290,7 +290,39 @@ lever le garde-fou Kodi (`0010` renvoie le 10 bits au-delà de 2560 au GLES et
 masquerait donc l'AFBC 4K ; tester avec la révision `783c59a` de
 `nix-v4l2-request`, antérieure au garde-fou).
 
-## 11. Ce qu'il ne faut pas faire
+## 11. 4K 10 bits temps réel validé (2026-12-04)
+
+Après la correction d'adresse du bloc FBD, le 4K50 Main10 passe en AFBC sur le
+plan natif et **l'image est juste**, confirmée à l'écran :
+
+| Mesure (3840x2160, HEVC Main10, 400 images) | Valeur |
+|---|---|
+| Durée de lecture | 8,5 s pour 8 s (boucle) |
+| CPU Kodi | 51 % d'un cœur |
+| Température | 56 °C |
+| Erreurs noyau | 0 |
+| Format pris par le plan | `YU10` + `ARM_BLOCK_SIZE=16x16,MODE=SPLIT\|SPARSE` |
+
+Chaîne complète, chaque maillon mesuré : décodeur V4L2 media-request en AFBC →
+buffer `YU10` AFBC → `FindVideoPlane` choisit le plan 35 → décompresseur DE33
+configuré (`FBD_EN`, `FMT_SEQ 0x3210`) → scanout temps réel.
+
+À comparer aux états traversés dans la même journée : 18 s sans AFBC en GLES,
+9 s avec AFBC mais écran bleu, puis temps réel avec image correcte.
+
+### Ce qu'il reste avant de déployer
+
+1. `0010` (garde-fou) doit viser uniquement le 10 bits **linéaire**
+   (`modifier == DRM_FORMAT_MOD_LINEAR`) : en l'état il renvoie aussi l'AFBC au
+   GLES, donc il masquerait le chemin qui vient d'être validé.
+2. Le profil média doit passer `afbc = true` (noyau `kernel-sunxi64-media-afbc`)
+   et le kiosque poser `V4L2_REQUEST_AFBC=1` — les deux ensemble, sinon le
+   décodeur produit des tampons que rien ne scanne.
+3. Valider sur du contenu réel et en lecture longue, pas seulement la mire de
+   banc : le critère du backlog #70 qui interdit de conclure d'un build vert.
+4. Repasser les sept critères du #70 avant tout déploiement de flotte.
+
+## 12. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
