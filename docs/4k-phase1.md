@@ -357,7 +357,33 @@ Piège de mesure : ne jamais juger l'image avec `debug.showloginfo` actif — la
 fenêtre d'information de débogage de Kodi provoque un SIGSEGV dans
 `CCPUInfoLinux::GetUsedPercentage` (coredump du 2026-12-04, 36 min de service).
 
-## 13. Ce qu'il ne faut pas faire
+## 13. Promotion vers le kiosque (hors périmètre de cette branche)
+
+Le banc valide la chaîne, mais rien n'est encore dans le profil : tout passe par
+`--override-input` et par le module `bench-kodi`. Quatre étapes, dans cet ordre,
+et les deux dernières se font hors de `nixelec-sunxi64`.
+
+1. **Noyau** : `kernel-sunxi64-media-afbc` existe (`parts/modules.nix`) mais la
+   cible de banc `orangepizero3-media-afbc` reste la seule à l'utiliser. Le
+   profil média de flotte devra passer `afbc = true` — décision à prendre après
+   les critères du backlog #70, pas avant.
+2. **Kodi** : les patches `0008` (CRTC de l'encodeur), `0009` (plan natif),
+   `0010` (garde-fou linéaire) et `0011` (fence de flip) vivent sur
+   `feat/drmprime-fence` de `nix-v4l2-request`. Il faut un rev de référence et
+   un `nix flake update v4l2request` **délibéré** dans HavenOS — pas un update
+   en passant, la parité de cache en dépend.
+3. **Kiosque** : `V4L2_REQUEST_AFBC=1` doit être posé par le module de kiosque,
+   pas par le banc. Les deux ensemble (noyau + variable), sinon le décodeur
+   produit des tampons AFBC que rien ne scanne.
+4. **Ordre de mise en service** : d'abord un host de banc, puis comparaison
+   A/B sur contenu réel, puis la flotte.
+
+Piège : `V4L2_REQUEST_AFBC=0` avec un noyau AFBC n'est pas neutre — le
+décodeur produit du linéaire, et le 4K10 linéaire repasse par le scaler, donc
+par le garde-fou `0010` et le GLES (correct mais lent). Les deux réglages vont
+ensemble.
+
+## 14. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
