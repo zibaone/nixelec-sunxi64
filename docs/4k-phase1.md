@@ -258,7 +258,39 @@ simplement pas ouvert en 7.3.6 (piste moins chère, à vérifier avant de porter
 la RCQ). Sinon, porter `0229` et router le FBD à travers elle, en suivant
 `0247`.
 
-## 10. Ce qu'il ne faut pas faire
+## 10. Le bloc FBD est piloté (2026-12-04)
+
+La cause de l'écran bleu était une **erreur d'adresse dans notre portage**, pas
+une architecture manquante : `sun8i_channel_base()` ajoute déjà `DE33_CH_BASE`
+(0x1000), et le portage l'ajoutait une seconde fois. Le driver écrivait à
+`0x1106000` au lieu de `0x1105000` — une page trop loin, dans un trou non
+implémenté. La référence 2026 le dit sans ambiguïté :
+`channel * DE33_CH_SIZE + 0x5000`, sans base de canal.
+
+Corrigé (`ab71cb2`, noyau CI `47218461799` verte, variante AFBC incluse depuis
+`298d41e`), les registres lisent enfin ce que le driver écrit, mesuré pendant
+une lecture AFBC de bout en bout :
+
+```
+0x5000 = 0x00000011   FBD_EN | CLK_GATE
+0x5004 = 0x00003210   FMT_SEQ canonique
+0x5008 = 0x059f09ff   FBD_FMT
+0x500c = 0x005a00a0   FBD_SIZE
+```
+
+et le plan vidéo 35 porte ses images (`fb=76/77/78/79`) pendant la lecture,
+avec `FindVideoPlane - using video plane 35` sur un buffer
+`YU10 + ARM_BLOCK_SIZE=16x16,MODE=SPLIT|SPARSE`. Aucune erreur noyau.
+
+Débit en 2560x1440 Main10 : **5,2 s pour 5 s**, donc temps réel — le
+décompresseur ne coûte plus rien au rendu.
+
+Reste à valider : l'image **à l'écran** en 1440p, puis le 4K, qui exige de
+lever le garde-fou Kodi (`0010` renvoie le 10 bits au-delà de 2560 au GLES et
+masquerait donc l'AFBC 4K ; tester avec la révision `783c59a` de
+`nix-v4l2-request`, antérieure au garde-fou).
+
+## 11. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
