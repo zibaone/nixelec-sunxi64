@@ -333,11 +333,22 @@ bande passante (1440p identique au 4K), format AFBC (**image figée en pause :
 parfaitement propre**), absence de latch RCQ (des commits non bloquants rendent
 les blocs bien plus fréquents, ce qui signe une course).
 
-Reste une **synchronisation décodeur/affichage**. Le patch `0011` de
-`nix-v4l2-request` demande une fence de sortie à chaque commit et attend le flip
-avant de restituer le tampon : moins de blocs, zéro attente expirée, zéro coût
-en durée. Il en reste, donc la rétention de deux images ne suffit pas ou il
-manque une fence d'entrée.
+**Résolu le 2026-12-04 au soir**, par deux corrections appliquées ensemble :
+
+- **cache de la configuration FBD** (`ce553c5`) : le bloc n'est plus réécrit à
+  chaque image, seule l'adresse change. Douze écritures de registres par image
+  tombaient au milieu d'un balayage ; c'était la cause du défaut continu ;
+- **fence de flip** (`0011` de `nix-v4l2-request`) : le tampon n'est rendu au
+  décodeur qu'une fois le flip pris effet.
+
+Mesures après correction : 8,5 s pour 8 s (inchangé), CPU Kodi **38 %** au lieu
+de 51 %, 53,5 °C, 0 erreur noyau, **1 h 29 de lecture continue**. Verdict
+visuel : quelques blocs dans les **premières secondes**, puis image propre.
+
+La rétention à trois images a été testée et **rejetée** : elle affame le tuyau
+(l'écran ne montre plus que des lignes, Kodi à 348 % CPU). Le pool de tampons
+FFmpeg est de 20 par défaut, donc ni l'affamement ni le recyclage n'étaient en
+cause.
 
 Détail complet des mesures et des deux directions ouvertes :
 `nix-v4l2-request/docs/specs/drmprime-explicit-fencing.md` §14.
