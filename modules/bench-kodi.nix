@@ -180,7 +180,7 @@ in
         # Desactive pour le test de course decodeur/affichage (2026-12-03) :
         # le contournement supprime l attente de fence avant liberation du
         # buffer, ce qui laisse le decodeur reecrire une image encore balayee.
-        KODI_GBM_DISABLE_ASYNC_FENCE = "1";
+        # KODI_GBM_DISABLE_ASYNC_FENCE = "1";
         V4L2_REQUEST_AFBC = if cfg.afbc then "1" else "0";
         PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
       };
