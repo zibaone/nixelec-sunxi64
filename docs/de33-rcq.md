@@ -11,8 +11,19 @@ places qui reviennent quand le contenu se répète — mesuré le 2026-12-04 sur
 banc Zero 3, aussi bien en 1440p qu'en 4K, donc sans lien avec la bande
 passante.
 
-Une des causes possibles est l'absence de latch atomique : nos écritures du
-bloc FBD partent en MMIO direct, potentiellement au milieu d'un balayage.
+**Prémisse testée et écartée le 2026-12-04.** L'absence de latch atomique avait
+été avancée comme cause possible. Deux mesures la contredisent :
+
+1. le mode alpha corrigé (`60d7d50`, `CTL` lu à `0xff000015`, donc `LAYER` bien
+   appliqué) ne supprime pas les blocs ;
+2. rendre les commits non bloquants (`KODI_GBM_DISABLE_ASYNC_FENCE=1`) rend les
+   blocs **beaucoup plus fréquents**. Un défaut d'atomicité des registres ne
+   dépend pas de la cadence des commits ; une course décodeur/affichage, si.
+
+La cause est donc une **synchronisation décodeur/affichage**, pas la
+programmation du bloc FBD. Ce chantier reste une amélioration d'architecture
+(le DE33 n'a aucun latch, ce qui est un fait), mais il n'est **pas** la
+réponse à ce symptôme. Ne pas le merger en croyant corriger les blocs.
 
 ## Ce que fait réellement notre arbre
 
