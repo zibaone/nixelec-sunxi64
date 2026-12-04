@@ -322,7 +322,31 @@ configuré (`FBD_EN`, `FMT_SEQ 0x3210`) → scanout temps réel.
    banc : le critère du backlog #70 qui interdit de conclure d'un build vert.
 4. Repasser les sept critères du #70 avant tout déploiement de flotte.
 
-## 12. Ce qu'il ne faut pas faire
+## 12. Symptôme résiduel : blocs transitoires (2026-12-04)
+
+Le 4K10 AFBC fonctionne, mais des blocs de 16x16 apparaissent **brièvement**,
+aux mêmes endroits quand le contenu se répète.
+
+Écarté par la mesure, dans cet ordre : programmation du bloc FBD (registres lus
+et conformes à la référence champ par champ), mode alpha (corrigé, sans effet),
+bande passante (1440p identique au 4K), format AFBC (**image figée en pause :
+parfaitement propre**), absence de latch RCQ (des commits non bloquants rendent
+les blocs bien plus fréquents, ce qui signe une course).
+
+Reste une **synchronisation décodeur/affichage**. Le patch `0011` de
+`nix-v4l2-request` demande une fence de sortie à chaque commit et attend le flip
+avant de restituer le tampon : moins de blocs, zéro attente expirée, zéro coût
+en durée. Il en reste, donc la rétention de deux images ne suffit pas ou il
+manque une fence d'entrée.
+
+Détail complet des mesures et des deux directions ouvertes :
+`nix-v4l2-request/docs/specs/drmprime-explicit-fencing.md` §14.
+
+Piège de mesure : ne jamais juger l'image avec `debug.showloginfo` actif — la
+fenêtre d'information de débogage de Kodi provoque un SIGSEGV dans
+`CCPUInfoLinux::GetUsedPercentage` (coredump du 2026-12-04, 36 min de service).
+
+## 13. Ce qu'il ne faut pas faire
 
 - **Ne pas activer `V4L2_REQUEST_AFBC=1` sur le kiosque** : le noyau de
   flotte (7.0.14) n'a ni plans VI YUV ni AFBC à l'affichage. Le décodeur
