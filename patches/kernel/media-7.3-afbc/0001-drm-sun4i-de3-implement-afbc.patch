@@ -47,7 +47,7 @@ new file mode 100644
 index 0000000..b3d8c68
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,266 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -296,11 +296,14 @@ index 0000000..b3d8c68
 +	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR0(base), def_color0);
 +	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR1(base), def_color1);
 +
-+	val = SUN50I_FBD_CTL_GLB_ALPHA(state->alpha >> 16);
++	val = SUN50I_FBD_CTL_GLB_ALPHA(state->alpha >> 8);
 +	val |= SUN50I_FBD_CTL_CLK_GATE;
-+	val |= (state->alpha == DRM_BLEND_ALPHA_OPAQUE) ?
-+		SUN50I_FBD_CTL_ALPHA_MODE_PIXEL :
-+		SUN50I_FBD_CTL_ALPHA_MODE_COMBINED;
++	if (!fb->format->has_alpha)
++		val |= SUN50I_FBD_CTL_ALPHA_MODE_LAYER;
++	else if (state->alpha == DRM_BLEND_ALPHA_OPAQUE)
++		val |= SUN50I_FBD_CTL_ALPHA_MODE_PIXEL;
++	else
++		val |= SUN50I_FBD_CTL_ALPHA_MODE_COMBINED;
 +	val |= SUN50I_FBD_CTL_FBD_EN;
 +	regmap_write(layer->regs, SUN50I_FBD_CTL(base), val);
 +}
