@@ -50,10 +50,10 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..f34dde50354b5
+index 0000000000000..dbdccd5569268
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,356 @@
+@@ -0,0 +1,360 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -205,6 +205,21 @@ index 0000000000000..f34dde50354b5
 +		ctl |= SUN50I_FBD_CTL_ALPHA_MODE_PIXEL;
 +	else
 +		ctl |= SUN50I_FBD_CTL_ALPHA_MODE_COMBINED;
++
++	/* L'adresse du tampon doit etre programmee avant la reactivation du bloc
++	 * FBD, et non apres : dans l'ordre inverse le DE relance un balayage sur
++	 * l'ancienne adresse puis bascule en cours de trame, ce qui corrompt la
++	 * partie basse de l'image a chaque nouvelle image (mesure du 2026-12-05 :
++	 * image figee correcte, seule la lecture animee est affectee). */
++	gem = drm_fb_dma_get_gem_obj(fb, 0);
++	if (!gem)
++		return;
++
++	DRM_DEBUG_DRIVER("Using GEM @ %pad\n", &gem->dma_addr);
++	dma_addr = gem->dma_addr + fb->offsets[0];
++
++	regmap_write(layer->regs, SUN50I_FBD_LADDR(base), lower_32_bits(dma_addr));
++	regmap_write(layer->regs, SUN50I_FBD_HADDR(base), upper_32_bits(dma_addr));
 +
 +	rewrite = afbc_rewrite_always || !cache->valid || cache->width != src_w ||
 +		  cache->height != src_h || cache->format != format->format ||
@@ -390,17 +405,6 @@ index 0000000000000..f34dde50354b5
 +	cache->valid = true;
 +	}
 +
-+	/* Seule l'adresse change a chaque image. */
-+	/* Get the physical address of the buffer in memory */
-+	gem = drm_fb_dma_get_gem_obj(fb, 0);
-+
-+	DRM_DEBUG_DRIVER("Using GEM @ %pad\n", &gem->dma_addr);
-+
-+	/* Compute the start of the displayed memory */
-+	dma_addr = gem->dma_addr + fb->offsets[0];
-+
-+	regmap_write(layer->regs, SUN50I_FBD_LADDR(base), lower_32_bits(dma_addr));
-+	regmap_write(layer->regs, SUN50I_FBD_HADDR(base), upper_32_bits(dma_addr));
 +}
 +
 +void sun50i_afbc_disable(struct sun8i_layer *layer)
