@@ -205,16 +205,23 @@ Procédure de banc (Zero 3 `10.42.0.65`, mode 3840×2160@30, AFBC actif) :
 2. Non-régression 1:1 : le clip 4K10 AFBC doit rester propre, paramètre à 0.
 3. Test : clip 1080p10 AFBC, `V4L2_REQUEST_AFBC=1`, en 4K. Paramètre à 0 →
    défaut attendu (noir + bruit). Puis
-   `echo 1 > /sys/module/sun4i_drm/parameters/ovl_src` (le nom exact du
-   module est à relever : `sun4i_drm`), et rejouer **sans changer de
-   stream** : si l'image devient nette et stable, la cause est établie.
+   `echo 1 > /sys/module/sun8i_mixer/parameters/ovl_src` (relevé sur le
+   banc : le pilote DRM est le module `sun8i_mixer`, qui porte déjà
+   `vendor_align`, `wait_vblank`, `rewrite_always` et `fmt_seq`), et
+   rejouer **sans changer de stream** : si l'image devient nette et stable,
+   la cause est établie.
 4. Contrôle : `dmesg` sans défaut IOMMU, IRQ `video-codec` au débit attendu,
    et lecture animée (pas seulement une image figée).
 5. Si c'est concluant : garder `ovl_src=1` par défaut pour les couches
    scalées, puis retirer `0012-drmprime-afbc-sans-scaler.patch` côté Kodi.
 
-Si l'image reste mauvaise, la piste B redevient le repli, et le FBD seul est
-en cause (pas l'OVL_SIZE).
+Test sans rebuild, avec le noyau déjà sur le banc : `vendor_align` y est
+exposé. Le passer à 0 bascule OVL_SIZE dans l'espace source, mais change
+aussi BLK_SIZE (+0 rangée), COLOR et FMT_SEQ. Si le 1080p AFBC mis à
+l'échelle devient propre dans cette configuration, l'hypothèse est
+confirmée (ou l'un des trois autres réglages l'est) ; le noyau `ovl_src`
+isole ensuite lequel. Si l'image reste mauvaise, OVL_SIZE n'est pas la
+cause et la piste B redevient le repli.
 
 ## 7. Piste B : cadrage si C échoue
 
