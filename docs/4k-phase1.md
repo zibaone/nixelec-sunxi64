@@ -405,6 +405,51 @@ Conséquence : un contenu à 50 images/s ne peut pas être affiché à 50 Hz sur
 mode 4K24 est déclaré et l'écran est dans son mode idéal. La mire à 50 fps est
 un signal de contrainte, pas un cas d'usage.
 
+## 12 quater. Correction importante : la mire de validation ne validait pas l'AFBC
+
+La mire de 8 secondes qui a servi à valider le 4K10 fait **138 Ko**. C'est une
+image quasi statique : en AFBC, tous ses superblocs se codent en « couleur
+constante », donc les **corps de blocs sont vides**. Le décompresseur n'a
+quasiment rien à lire.
+
+Autrement dit, la validation du 2026-12-04 prouvait que l'en-tête AFBC, la
+géométrie et le latchement du FBD sont corrects — pas que la décompression
+d'un flux réel fonctionne. Dès qu'on met du contenu en mouvement, le défaut
+apparaît.
+
+### Symptôme avec du contenu réel
+
+Un grand bloc prend les couleurs de l'image elle-même (rouge le plus souvent,
+parfois jaune ou vert, comme les barres de la mire), sur 80 à 95 % de la
+hauteur, le haut restant correct. Il scintille.
+
+### Ce qui a été mesuré et écarté
+
+| Hypothèse | Test | Résultat |
+|---|---|---|
+| Course décodeur/affichage | fence de sortie + attente du flip | réduit les blocs, **pas** le rouge |
+| Images B | clip `bframes=0` | rouge aussi |
+| Profondeur 10 bits | clip 8 bits 4K50 | rouge aussi |
+| Bande passante | 4K24 à 42 Mbit/s | **beaucoup mieux**, un peu de rouge |
+| Résolution | 1080p upscalé | **pire** |
+| Horloge du DE | 600 MHz | déjà au maximum |
+| Taille du tampon | formule cedrus | conforme (17 234 976 o attendus) |
+| Chemin GPU (sans AFBC) | plan XR24 | image correcte, **81 % CPU**, trop saccadé |
+
+Le débit ne corrèle pas : 14 Mbit/s donne du rouge, 42 Mbit/s en donne
+beaucoup moins. La cadence ne corrèle pas non plus (24 mieux que 30 et 50).
+
+### Conclusion honnête
+
+Le bloc FBD/ABFD du DE33 n'est **pas documenté** dans l'arbre amont, et ses
+registres ont été retrouvés par rétro-ingénierie. Tant qu'on n'a pas la
+référence constructeur (manuel H616 section DE, ou pilote BSP `disp_al_afbd`),
+corriger à l'aveugle revient à jouer aux devinettes sur des adresses.
+
+État : **le 4K10 AFBC n'est pas validé sur contenu réel.** Le repli GPU est
+correct mais coûte 81 % d'un cœur, ce qui ne tient pas. Prochaine étape :
+obtenir la référence FBD, comparer champ par champ, puis décider.
+
 ## 13. Promotion vers le kiosque (hors périmètre de cette branche)
 
 Le banc valide la chaîne, mais rien n'est encore dans le profil : tout passe par
