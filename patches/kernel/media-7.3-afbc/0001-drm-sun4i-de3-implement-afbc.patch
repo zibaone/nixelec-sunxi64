@@ -50,10 +50,10 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..60089e3050fd8
+index 0000000000000..f34dde50354b5
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,356 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -150,8 +150,19 @@ index 0000000000000..60089e3050fd8
 +module_param_named(rewrite_always, afbc_rewrite_always, bool, 0644);
 +MODULE_PARM_DESC(rewrite_always, "Reecrire la configuration FBD a chaque image");
 +
++/*
++ * Alignement sur le pilote constructeur (de_fbd_atw.c du BSP DE33) :
++ *  - BLK_SIZE compte les rangees de blocs de l'allocation, (hauteur + 4) / 16 ;
++ *  - OVL_SIZE decrit la fenetre de sortie, pas la taille source ;
++ *  - COLOR0/COLOR1 sont derives des profondeurs de composantes ;
++ *  - FBD_FMT_SEQ n'existe pas dans la structure de registres DE33.
++ */
++static bool afbc_vendor_align;
++module_param_named(vendor_align, afbc_vendor_align, bool, 0644);
++MODULE_PARM_DESC(vendor_align, "Suivre le BSP DE33 (BLK_SIZE, OVL_SIZE, COLOR, pas de FMT_SEQ)");
++
 +/* Force une reecriture quand la valeur du parametre change. */
-+static unsigned int afbc_fmt_seq_applied = ~0U;
++static unsigned int afbc_mode_applied = ~0U;
 +
 +void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
 +			       struct drm_plane *plane)
@@ -168,8 +179,10 @@ index 0000000000000..60089e3050fd8
 +
 +	base = sun50i_afbc_get_base(layer);
 +
-+	if (afbc_fmt_seq_applied != afbc_fmt_seq) {
-+		afbc_fmt_seq_applied = afbc_fmt_seq;
++	if (afbc_mode_applied != (afbc_fmt_seq |
++				  (afbc_vendor_align ? 0x80000000u : 0))) {
++		afbc_mode_applied = afbc_fmt_seq |
++				    (afbc_vendor_align ? 0x80000000u : 0);
 +		cache->valid = false;
 +	}
 +
@@ -201,7 +214,7 @@ index 0000000000000..60089e3050fd8
 +
 +	if (rewrite) {
 +		/* Ordre canonique de decompression des blocs, comme la version 2026. */
-+		if (afbc_fmt_seq)
++		if (afbc_fmt_seq && !afbc_vendor_align)
 +			regmap_write(layer->regs, SUN50I_FBD_FMT_SEQ(base),
 +				     afbc_fmt_seq);
 +
@@ -209,7 +222,8 @@ index 0000000000000..60089e3050fd8
 +		val |= SUN50I_FBD_SIZE_WIDTH(src_w);
 +		regmap_write(layer->regs, SUN50I_FBD_SIZE(base), val);
 +
-+		val = SUN50I_FBD_BLK_SIZE_HEIGHT(DIV_ROUND_UP(src_h, 16));
++		val = SUN50I_FBD_BLK_SIZE_HEIGHT(afbc_vendor_align ?
++			      DIV_ROUND_UP(src_h + 4, 16) : DIV_ROUND_UP(src_h, 16));
 +		val |= SUN50I_FBD_BLK_SIZE_WIDTH(DIV_ROUND_UP(src_w, 16));
 +		regmap_write(layer->regs, SUN50I_FBD_BLK_SIZE(base), val);
 +
@@ -330,8 +344,16 @@ index 0000000000000..60089e3050fd8
 +	regmap_write(layer->regs, SUN50I_FBD_FMT(base), val);
 +
 +
-+	val = SUN50I_FBD_OVL_SIZE_HEIGHT(src_h);
-+	val |= SUN50I_FBD_OVL_SIZE_WIDTH(src_w);
++	if (afbc_vendor_align) {
++		u32 ow = drm_rect_width(&state->dst);
++		u32 oh = drm_rect_height(&state->dst);
++
++		val = SUN50I_FBD_OVL_SIZE_HEIGHT(oh);
++		val |= SUN50I_FBD_OVL_SIZE_WIDTH(ow);
++	} else {
++		val = SUN50I_FBD_OVL_SIZE_HEIGHT(src_h);
++		val |= SUN50I_FBD_OVL_SIZE_WIDTH(src_w);
++	}
 +	regmap_write(layer->regs, SUN50I_FBD_OVL_SIZE(base), val);
 +
 +	val = SUN50I_FBD_OVL_COOR_Y(0);
@@ -340,6 +362,20 @@ index 0000000000000..60089e3050fd8
 +
 +	regmap_write(layer->regs, SUN50I_FBD_OVL_BG_COLOR(base),
 +		     SUN8I_MIXER_BLEND_COLOR_BLACK);
++	if (afbc_vendor_align) {
++		switch (format->format) {
++		case DRM_FORMAT_YUV420_10BIT:
++		case DRM_FORMAT_Y210:
++			def_color0 = 0x000003ff;
++			def_color1 = 0x03ff03ff;
++			break;
++		case DRM_FORMAT_YUYV:
++		case DRM_FORMAT_YUV420_8BIT:
++			def_color0 = 0x000000ff;
++			def_color1 = 0x00ff00ff;
++			break;
++		}
++	}
 +	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR0(base), def_color0);
 +	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR1(base), def_color1);
 +
