@@ -50,18 +50,20 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..0974906f096ee
+index 0000000000000..42bad744a6c51
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,440 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
 + */
 +
++#include <linux/device.h>
 +#include <linux/module.h>
 +#include <drm/drm_blend.h>
 +#include <drm/drm_vblank.h>
++#include <drm/drm_vblank_work.h>
 +#include <drm/drm_fb_dma_helper.h>
 +#include <drm/drm_framebuffer.h>
 +#include <drm/drm_gem_dma_helper.h>
@@ -173,6 +175,14 @@ index 0000000000000..0974906f096ee
 + *  - FBD_FMT_SEQ n'existe pas dans la structure de registres DE33.
 + */
 +static bool afbc_wait_vblank = true;
++
++/*
++ * Variante sans attente bloquante : le bloc FBD est programme depuis une tache
++ * de vblank, qui s'execute au debut du blanking avant l'evenement de vblank
++ * qui clot le commit. Meme garantie que wait_vblank, sans immobiliser le
++ * worker de commit pendant une periode de trame.
++ */
++static bool afbc_vblank_work;
 +module_param_named(wait_vblank, afbc_wait_vblank, bool, 0644);
 +MODULE_PARM_DESC(wait_vblank, "Attendre le debut du vblank avant de programmer le bloc FBD");
 +
@@ -182,6 +192,23 @@ index 0000000000000..0974906f096ee
 +
 +/* Force une reecriture quand la valeur du parametre change. */
 +static unsigned int afbc_mode_applied = ~0U;
++
++static void sun50i_afbc_vblank_program(struct drm_vblank_work *work)
++{
++	struct sun8i_afbc_cache *cache =
++		container_of(work, struct sun8i_afbc_cache, vblank_work);
++	struct sun8i_layer *layer = cache->layer;
++	u32 base = sun50i_afbc_get_base(layer);
++
++	if (!cache->pending)
++		return;
++
++	cache->pending = false;
++	regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
++		     lower_32_bits(cache->pending_addr));
++	regmap_write(layer->regs, SUN50I_FBD_HADDR(base),
++		     upper_32_bits(cache->pending_addr));
++}
 +
 +void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
 +			       struct drm_plane *plane)
@@ -207,7 +234,7 @@ index 0000000000000..0974906f096ee
 +	 * Mesure du 2026-12-05 : image figee correcte, bas de l'image corrompu des
 +	 * qu'un nouveau tampon est programme.
 +	 */
-+	if (afbc_wait_vblank && state->crtc)
++	if (afbc_wait_vblank && !afbc_vblank_work && state->crtc)
 +		drm_crtc_wait_one_vblank(state->crtc);
 +
 +	if (afbc_mode_applied != (afbc_fmt_seq |
@@ -249,8 +276,26 @@ index 0000000000000..0974906f096ee
 +	DRM_DEBUG_DRIVER("Using GEM @ %pad\n", &gem->dma_addr);
 +	dma_addr = gem->dma_addr + fb->offsets[0];
 +
-+	regmap_write(layer->regs, SUN50I_FBD_LADDR(base), lower_32_bits(dma_addr));
-+	regmap_write(layer->regs, SUN50I_FBD_HADDR(base), upper_32_bits(dma_addr));
++	if (afbc_vblank_work && state->crtc) {
++		if (!cache->vblank_work) {
++			cache->layer = layer;
++			cache->vblank_work = devm_kzalloc(regmap_get_device(layer->regs),
++							  sizeof(*cache->vblank_work),
++							  GFP_KERNEL);
++			if (!cache->vblank_work)
++				return;
++			drm_vblank_work_init(cache->vblank_work, state->crtc,
++					     sun50i_afbc_vblank_program);
++		}
++		cache->pending_addr = dma_addr;
++		cache->pending = true;
++		drm_vblank_work_schedule(cache->vblank_work, 0);
++	} else {
++		regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
++			     lower_32_bits(dma_addr));
++		regmap_write(layer->regs, SUN50I_FBD_HADDR(base),
++			     upper_32_bits(dma_addr));
++	}
 +
 +	rewrite = afbc_rewrite_always || !cache->valid || cache->width != src_w ||
 +		  cache->height != src_h || cache->format != format->format ||
@@ -442,6 +487,10 @@ index 0000000000000..0974906f096ee
 +{
 +	u32 base = sun50i_afbc_get_base(layer);
 +
++	if (layer->afbc_cache.vblank_work)
++		drm_vblank_work_cancel_sync(layer->afbc_cache.vblank_work);
++	layer->afbc_cache.pending = false;
++
 +	regmap_write(layer->regs, SUN50I_FBD_CTL(base), 0);
 +	layer->afbc_cache.valid = false;
 +}
@@ -567,7 +616,7 @@ diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_m
  	unsigned int	vi_scaler_num;
  	int		scaler_mask;
  	int		ccsc;
-@@ -262,6 +264,21 @@
+@@ -262,6 +264,28 @@
  	SUN8I_LAYER_TYPE_VI,
  };
  
@@ -576,6 +625,8 @@ diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_m
 + * le reecrire a chaque image fait tomber des ecritures au milieu d'un
 + * balayage et casse des blocs de 16x16.
 + */
++struct drm_vblank_work;
++
 +struct sun8i_afbc_cache {
 +	unsigned int	width;
 +	unsigned int	height;
@@ -584,6 +635,11 @@ diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_m
 +	unsigned int	crop_x;
 +	unsigned int	crop_y;
 +	bool		valid;
++	/* Programmation differee de l'adresse au debut du vblank. */
++	struct sun8i_layer *layer;
++	struct drm_vblank_work *vblank_work;
++	dma_addr_t	pending_addr;
++	bool		pending;
 +};
 +
  struct sun8i_layer {
