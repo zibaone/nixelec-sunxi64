@@ -154,6 +154,11 @@ par le mixer. C'est exactement la combinaison qui produit « quasi noir +
 sursauts de bruit » : le décompresseur parcourt des blocs au-delà de
 l'allocation pendant que le scaler échantillonne ce flux.
 
+Le driver mainline corrobore l'espace source : `sun8i_vi_layer_update_coord()`
+écrit `SUN8I_MIXER_CHAN_VI_OVL_SIZE` avec `insize`, la taille **source**
+(`sun8i_vi_layer.c:119-123`). Le FBD devrait refléter le même espace, pas la
+fenêtre d'écran.
+
 C'est une hypothèse, pas une preuve : elle explique le symptôme et elle est
 peu coûteuse à tester.
 
