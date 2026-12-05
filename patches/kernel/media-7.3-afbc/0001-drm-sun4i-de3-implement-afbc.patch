@@ -50,7 +50,7 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..d552e7096ce0a
+index 0000000000000..4ddb1ff843f1f
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 @@ -0,0 +1,377 @@
@@ -61,7 +61,7 @@ index 0000000000000..d552e7096ce0a
 +
 +#include <linux/module.h>
 +#include <drm/drm_blend.h>
-+#include <drm/drm_crtc.h>
++#include <drm/drm_vblank.h>
 +#include <drm/drm_fb_dma_helper.h>
 +#include <drm/drm_framebuffer.h>
 +#include <drm/drm_gem_dma_helper.h>
