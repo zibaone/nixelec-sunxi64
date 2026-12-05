@@ -50,14 +50,16 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
+index 0000000000000..60089e3050fd8
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,320 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
 + */
 +
++#include <linux/module.h>
 +#include <drm/drm_blend.h>
 +#include <drm/drm_fb_dma_helper.h>
 +#include <drm/drm_framebuffer.h>
@@ -133,6 +135,24 @@ new file mode 100644
 +	return modifier == DRM_FORMAT_MOD_ARM_AFBC(mode);
 +}
 +
++/*
++ * Deux leviers de diagnostic, pour comparer a chaud avec la version amont
++ * (sun50i_afbc.c de la serie DE33) sans reconstruire le noyau :
++ *  - fmt_seq : valeur ecrite dans FBD_FMT_SEQ (0 = ne rien ecrire) ;
++ *  - rewrite_always : reecrire toute la configuration FBD a chaque image,
++ *    comme le fait la version amont, au lieu de la mettre en cache.
++ */
++static unsigned int afbc_fmt_seq = SUN50I_FBD_FMT_SEQ_CANONICAL;
++module_param_named(fmt_seq, afbc_fmt_seq, uint, 0644);
++MODULE_PARM_DESC(fmt_seq, "Valeur de FBD_FMT_SEQ (0 = ne pas ecrire)");
++
++static bool afbc_rewrite_always;
++module_param_named(rewrite_always, afbc_rewrite_always, bool, 0644);
++MODULE_PARM_DESC(rewrite_always, "Reecrire la configuration FBD a chaque image");
++
++/* Force une reecriture quand la valeur du parametre change. */
++static unsigned int afbc_fmt_seq_applied = ~0U;
++
 +void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
 +			       struct drm_plane *plane)
 +{
@@ -147,6 +167,11 @@ new file mode 100644
 +	bool rewrite;
 +
 +	base = sun50i_afbc_get_base(layer);
++
++	if (afbc_fmt_seq_applied != afbc_fmt_seq) {
++		afbc_fmt_seq_applied = afbc_fmt_seq;
++		cache->valid = false;
++	}
 +
 +	src_w = drm_rect_width(&state->src) >> 16;
 +	src_h = drm_rect_height(&state->src) >> 16;
@@ -168,7 +193,7 @@ new file mode 100644
 +	else
 +		ctl |= SUN50I_FBD_CTL_ALPHA_MODE_COMBINED;
 +
-+	rewrite = !cache->valid || cache->width != src_w ||
++	rewrite = afbc_rewrite_always || !cache->valid || cache->width != src_w ||
 +		  cache->height != src_h || cache->format != format->format ||
 +		  cache->ctl != ctl ||
 +		  cache->crop_x != (state->src.x1 >> 16) ||
@@ -176,8 +201,9 @@ new file mode 100644
 +
 +	if (rewrite) {
 +		/* Ordre canonique de decompression des blocs, comme la version 2026. */
-+		regmap_write(layer->regs, SUN50I_FBD_FMT_SEQ(base),
-+			     SUN50I_FBD_FMT_SEQ_CANONICAL);
++		if (afbc_fmt_seq)
++			regmap_write(layer->regs, SUN50I_FBD_FMT_SEQ(base),
++				     afbc_fmt_seq);
 +
 +		val = SUN50I_FBD_SIZE_HEIGHT(src_h);
 +		val |= SUN50I_FBD_SIZE_WIDTH(src_w);
