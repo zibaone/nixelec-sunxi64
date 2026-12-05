@@ -357,6 +357,54 @@ Piège de mesure : ne jamais juger l'image avec `debug.showloginfo` actif — la
 fenêtre d'information de débogage de Kodi provoque un SIGSEGV dans
 `CCPUInfoLinux::GetUsedPercentage` (coredump du 2026-12-04, 36 min de service).
 
+## 12 bis. La fence de sortie : deux régressions et leur correction
+
+La synchronisation d'affichage a coûté deux allers-retours, tous les deux
+instructifs.
+
+**Première faute — la fuite de descripteurs.** La fence de sortie était
+demandée à *chaque* commit, mais seule la voie du plan vidéo la consomme. Les
+commits de l'interface en créaient donc une par image que personne ne fermait :
+mesure sur le banc, **981 `sync_file` ouverts pour une limite de 1024**, Kodi
+en « Too many open files » après quelques minutes, plus aucun commit DRM
+accepté, écran figé.
+
+**Deuxième faute — le remède a cassé la synchronisation.** Pour colmater, la
+fence précédente était fermée au début de chaque commit. Mais l'interface
+commite en permanence : elle fermait donc la fence du plan vidéo **avant** que
+le pont vidéo ne l'attende. La synchronisation ne protégeait plus rien, et
+l'écran montrait un tampon balayé pendant que le décodeur l'écrivait — un grand
+rectangle rouge sur les 80 à 95 % du bas, le haut déjà écrit restant correct.
+
+**Correction retenue** : `OUT_FENCE_PTR` n'est demandé que pour le plan vidéo,
+seul consommateur. Les commits de l'interface ne créent plus de fence (donc plus
+de fuite), et celle du plan vidéo survit jusqu'à son attente. Un contrôle
+`postPatch` vérifie que la demande reste bien à l'intérieur du bloc
+`if (videoLayer)` — une régression de ce type fera échouer la build, pas
+l'écran.
+
+Mesures sur le système `hqpnzdq6…` (2026-12-05, 01:20) :
+
+| Mesure | Résultat |
+|---|---|
+| Débit du VPU | 45,7 images/s sur une fenêtre de 10 s (500 attendues), écart dû à la mesure SSH |
+| Descripteurs | 60 → 60 pendant la lecture |
+| Erreurs noyau | 0 |
+| Fences non signalées | 0 |
+| Délais d'attente de tampon | 0 |
+
+## 12 ter. Le plafond de l'écran : 4K30, pas 4K50
+
+L'EDID du téléviseur de banc (Samsung, 95x54 cm) déclare les VIC 93, 94, 95 et
+98-100 — soit 4K24, 4K25, 4K30 — mais **pas les VIC 96 et 97**, c'est-à-dire ni
+4K50 ni 4K60. L'entrée est en HDMI 1.4 : le mode actif est
+`3840x2160 @ 30 Hz`, horloge pixel 297 MHz.
+
+Conséquence : un contenu à 50 images/s ne peut pas être affiché à 50 Hz sur cet
+écran, quel que soit le travail côté décodeur. Pour de vrais films (23,976), le
+mode 4K24 est déclaré et l'écran est dans son mode idéal. La mire à 50 fps est
+un signal de contrainte, pas un cas d'usage.
+
 ## 13. Promotion vers le kiosque (hors périmètre de cette branche)
 
 Le banc valide la chaîne, mais rien n'est encore dans le profil : tout passe par
