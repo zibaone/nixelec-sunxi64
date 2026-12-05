@@ -114,6 +114,7 @@
     modules = [
       self.nixosModules.orangepizero3
       self.nixosModules.sd-image
+      self.nixosModules.wifi-uwe5622
       ../examples/zero3-base.nix
       ../modules/bench-kodi.nix
       {
@@ -121,6 +122,14 @@
         nixelec.benchKodi.enable = true;
         nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
         nixelec.benchKodi.afbc = true;
+        # WiFi UWE5622 du banc : evite le RJ45 en direct. Le pilote et le
+        # microcode viennent de la couche ; l'association reste hors magasin :
+        # le fichier de reseaux est lu au demarrage et peut etre depose apres
+        # l'installation (aucun PSK dans le store Nix).
+        nixelec.wifi = {
+          enable = true;
+          networksFile = "/var/lib/wifi/wpa_supplicant.conf";
+        };
         boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
           "console=ttyS0,115200"
           "cma=512M"

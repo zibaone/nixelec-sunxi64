@@ -50,10 +50,10 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..dbdccd5569268
+index 0000000000000..d552e7096ce0a
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,360 @@
+@@ -0,0 +1,377 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -61,6 +61,7 @@ index 0000000000000..dbdccd5569268
 +
 +#include <linux/module.h>
 +#include <drm/drm_blend.h>
++#include <drm/drm_crtc.h>
 +#include <drm/drm_fb_dma_helper.h>
 +#include <drm/drm_framebuffer.h>
 +#include <drm/drm_gem_dma_helper.h>
@@ -157,6 +158,10 @@ index 0000000000000..dbdccd5569268
 + *  - COLOR0/COLOR1 sont derives des profondeurs de composantes ;
 + *  - FBD_FMT_SEQ n'existe pas dans la structure de registres DE33.
 + */
++static bool afbc_wait_vblank;
++module_param_named(wait_vblank, afbc_wait_vblank, bool, 0644);
++MODULE_PARM_DESC(wait_vblank, "Attendre le debut du vblank avant de programmer le bloc FBD");
++
 +static bool afbc_vendor_align;
 +module_param_named(vendor_align, afbc_vendor_align, bool, 0644);
 +MODULE_PARM_DESC(vendor_align, "Suivre le BSP DE33 (BLK_SIZE, OVL_SIZE, COLOR, pas de FMT_SEQ)");
@@ -178,6 +183,18 @@ index 0000000000000..dbdccd5569268
 +	bool rewrite;
 +
 +	base = sun50i_afbc_get_base(layer);
++
++	/*
++	 * Le bloc FBD (base + 0x5000) est hors du jeu de registres de couche que
++	 * le mixer bascule via GLOBAL_DBUFF : une ecriture en pleine trame change
++	 * l'adresse de balayage au milieu de l'image et le decompresseur continue
++	 * avec un etat incoherent. En programmant juste apres le debut du vblank,
++	 * la trame active est balayee entierement avec la nouvelle configuration.
++	 * Mesure du 2026-12-05 : image figee correcte, bas de l'image corrompu des
++	 * qu'un nouveau tampon est programme.
++	 */
++	if (afbc_wait_vblank && state->crtc)
++		drm_crtc_wait_one_vblank(state->crtc);
 +
 +	if (afbc_mode_applied != (afbc_fmt_seq |
 +				  (afbc_vendor_align ? 0x80000000u : 0))) {
