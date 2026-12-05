@@ -50,10 +50,10 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..4ddb1ff843f1f
+index 0000000000000..0974906f096ee
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,391 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -147,9 +147,23 @@ index 0000000000000..4ddb1ff843f1f
 +module_param_named(fmt_seq, afbc_fmt_seq, uint, 0644);
 +MODULE_PARM_DESC(fmt_seq, "Valeur de FBD_FMT_SEQ (0 = ne pas ecrire)");
 +
-+static bool afbc_rewrite_always;
++static bool afbc_rewrite_always = false;
 +module_param_named(rewrite_always, afbc_rewrite_always, bool, 0644);
 +MODULE_PARM_DESC(rewrite_always, "Reecrire la configuration FBD a chaque image");
++
++/*
++ * Reglages retenus par defaut, mesures du 2026-12-05 sur OrangePi Zero 3 en
++ * 3840x2160@30, P010 AFBC :
++ *   - vendor_align=1   : BLK_SIZE sur les rangees de l'allocation, COLOR
++ *                        derives des profondeurs, OVL_SIZE en fenetre de
++ *                        sortie. Sans cela, grands blocs rouges scintillants.
++ *   - wait_vblank=1    : le bloc FBD n'est pas couvert par le double-buffering
++ *                        du mixer ; programme en pleine trame, l'adresse bascule
++ *                        au milieu du balayage et le bas de l'image est corrompu.
++ *   - rewrite_always=0 : reecrire la configuration complete dans la fenetre de
++ *                        blanking la deborde et mord sur le debut du balayage
++ *                        (pixels bruites residuels). Seule l'adresse change.
++ */
 +
 +/*
 + * Alignement sur le pilote constructeur (de_fbd_atw.c du BSP DE33) :
@@ -158,11 +172,11 @@ index 0000000000000..4ddb1ff843f1f
 + *  - COLOR0/COLOR1 sont derives des profondeurs de composantes ;
 + *  - FBD_FMT_SEQ n'existe pas dans la structure de registres DE33.
 + */
-+static bool afbc_wait_vblank;
++static bool afbc_wait_vblank = true;
 +module_param_named(wait_vblank, afbc_wait_vblank, bool, 0644);
 +MODULE_PARM_DESC(wait_vblank, "Attendre le debut du vblank avant de programmer le bloc FBD");
 +
-+static bool afbc_vendor_align;
++static bool afbc_vendor_align = true;
 +module_param_named(vendor_align, afbc_vendor_align, bool, 0644);
 +MODULE_PARM_DESC(vendor_align, "Suivre le BSP DE33 (BLK_SIZE, OVL_SIZE, COLOR, pas de FMT_SEQ)");
 +
