@@ -66,9 +66,11 @@ Recherches faites le 2026-12-05, toutes reproductibles :
 | Arbre AOSP | `YAJATapps/android_hardware_aw`, branche `omni-12.1` | 2 687 fichiers, **0** chemin contenant `atw` |
 | TinaSDK | `DongshanPI/100ASK_V853-PRO_TinaSDK`, `radxa/allwinner-bsp` | 0 fichier utilisateur ATW |
 
-Le générateur vit donc dans une bibliothèque fermée d'Allwinner (HAL
-`libdisplay` / SDK VR), pas dans une source publiable. Le BSP noyau ne
-l'exerce jamais : aucun chemin ne pose `atw.used = 1`.
+Le générateur est donc **absent des sources publiques examinées**. Tout
+indique une bibliothèque Allwinner non publiée (HAL `libdisplay` / SDK VR),
+mais ce n'est pas prouvé : il pourrait vivre dans un binaire, un dépôt non
+indexé ou une implémentation indépendante. Le BSP noyau, lui, ne l'exerce
+jamais : aucun chemin ne pose `atw.used = 1`.
 
 ### 2.3 Le seul document exploitable : le brevet
 
@@ -179,6 +181,36 @@ peu coûteuse à tester.
 
 Ce qui reste vrai du brief : les formules de `de_atw_v_apply_lay` et le fait
 que v350/v7 mainline n'implémentent pas l'ATW.
+
+### 5.1 Arbitrage externe (2026-12-05)
+
+Un second agent a arbitré sur pièces, sans accès aux dépôts. Verdict : C
+nettement mieux étayée que A, A insuffisamment étayée, et « ne pas investir
+dans le générateur ATW avant d'avoir testé OVL_SIZE ».
+
+Points acceptés et intégrés :
+
+- « générateur propriétaire » était une inférence, pas une preuve (§2.2
+  reformulé) ;
+- le brevet n'est pas une spécification du DE33 (déjà dit §2.3) ;
+- `vendor_align` change quatre réglages : le test doit isoler `ovl_src` seul,
+  puis BLK_SIZE/COLOR/FMT_SEQ si `ovl_src` ne suffit pas ;
+- vérifier à la lecture que l'ATW est inactive et que le VSU reste actif
+  pendant l'essai.
+
+Point **rejeté** : l'arbitre laisse ouverte l'hypothèse « les coefficients
+pourraient encoder le facteur 2 ». Si `atw_out_size` est la taille de la
+sortie, un agrandissement 2× exigerait 3840 en sortie ; des coefficients qui
+échantillonnent hors de cette fenêtre contrediraient le registre. Sans le
+manuel on ne ferme pas la porte à 100 %, mais elle est incohérente avec la
+sémantique du nom.
+
+Point qu'il a **manqué**, et qui renforce C : en P010 le VSU est déjà actif
+en 1:1. Le format est sous-échantillonné, donc `scale_en=1` même quand
+`ovl_out_win == scn_win` (`de_rtmx.c:809-816` ; côté mainline,
+`insize != outsize || subsampled` dans `sun8i_vi_layer.c`). Or le 4K 1:1 AFBC
+est propre : la chaîne FBD → VSU fonctionne déjà dans le cas validé. La seule
+différence en 1080p→4K est la géométrie, pas la présence du VSU.
 
 ## 6. Piste C : corriger l'OVL_SIZE du FBD (un build)
 
