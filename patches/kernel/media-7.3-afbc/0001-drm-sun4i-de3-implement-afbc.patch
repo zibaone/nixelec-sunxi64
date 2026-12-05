@@ -50,10 +50,10 @@ diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
  sun4i-tcon-y			+= sun4i_tcon_dclk.o
 diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
 new file mode 100644
-index 0000000000000..42bad744a6c51
+index 0000000000000..1d2447b2467d8
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,455 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
@@ -193,10 +193,21 @@ index 0000000000000..42bad744a6c51
 +/* Force une reecriture quand la valeur du parametre change. */
 +static unsigned int afbc_mode_applied = ~0U;
 +
-+static void sun50i_afbc_vblank_program(struct drm_vblank_work *work)
++/*
++ * Enveloppe de la tache de vblank : drm_vblank_work doit etre le premier
++ * membre pour que to_drm_vblank_work() retrouve la structure.
++ */
++struct sun50i_afbc_vbwork {
++	struct drm_vblank_work work;
++	struct sun8i_afbc_cache *cache;
++};
++
++static void sun50i_afbc_vblank_program(struct kthread_work *kwork)
 +{
-+	struct sun8i_afbc_cache *cache =
-+		container_of(work, struct sun8i_afbc_cache, vblank_work);
++	struct drm_vblank_work *work = to_drm_vblank_work(kwork);
++	struct sun50i_afbc_vbwork *vb =
++		container_of(work, struct sun50i_afbc_vbwork, work);
++	struct sun8i_afbc_cache *cache = vb->cache;
 +	struct sun8i_layer *layer = cache->layer;
 +	u32 base = sun50i_afbc_get_base(layer);
 +
@@ -277,19 +288,22 @@ index 0000000000000..42bad744a6c51
 +	dma_addr = gem->dma_addr + fb->offsets[0];
 +
 +	if (afbc_vblank_work && state->crtc) {
-+		if (!cache->vblank_work) {
++		struct sun50i_afbc_vbwork *vb = cache->vbwork;
++
++		if (!vb) {
 +			cache->layer = layer;
-+			cache->vblank_work = devm_kzalloc(regmap_get_device(layer->regs),
-+							  sizeof(*cache->vblank_work),
-+							  GFP_KERNEL);
-+			if (!cache->vblank_work)
++			vb = devm_kzalloc(regmap_get_device(layer->regs),
++					  sizeof(*vb), GFP_KERNEL);
++			if (!vb)
 +				return;
-+			drm_vblank_work_init(cache->vblank_work, state->crtc,
++			vb->cache = cache;
++			cache->vbwork = vb;
++			drm_vblank_work_init(&vb->work, state->crtc,
 +					     sun50i_afbc_vblank_program);
 +		}
 +		cache->pending_addr = dma_addr;
 +		cache->pending = true;
-+		drm_vblank_work_schedule(cache->vblank_work, 0);
++		drm_vblank_work_schedule(&vb->work, 0, false);
 +	} else {
 +		regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
 +			     lower_32_bits(dma_addr));
@@ -487,8 +501,9 @@ index 0000000000000..42bad744a6c51
 +{
 +	u32 base = sun50i_afbc_get_base(layer);
 +
-+	if (layer->afbc_cache.vblank_work)
-+		drm_vblank_work_cancel_sync(layer->afbc_cache.vblank_work);
++	if (layer->afbc_cache.vbwork)
++		drm_vblank_work_cancel_sync(
++			&((struct sun50i_afbc_vbwork *)layer->afbc_cache.vbwork)->work);
 +	layer->afbc_cache.pending = false;
 +
 +	regmap_write(layer->regs, SUN50I_FBD_CTL(base), 0);
@@ -637,7 +652,7 @@ diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_m
 +	bool		valid;
 +	/* Programmation differee de l'adresse au debut du vblank. */
 +	struct sun8i_layer *layer;
-+	struct drm_vblank_work *vblank_work;
++	void		*vbwork;	/* struct sun50i_afbc_vbwork */
 +	dma_addr_t	pending_addr;
 +	bool		pending;
 +};
