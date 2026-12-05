@@ -62,13 +62,13 @@ Recherches faites le 2026-12-05, toutes reproductibles :
 |---|---|---|
 | GitHub code search | `"cof_fd"` | 285 hits : en-têtes UAPI, pilotes, quelques copies hors noyau (FBInk, koreader) et des homonymes Fortran ; aucun écrivain de table |
 | GitHub code search | `"disp_atw_info"` | copies d'en-têtes (noyau, U-Boot, RT-Thread), aucun usage ATW |
-| Sourcegraph | `cof_fd` | 21 hits, tous noyau / RT-Thread / FBInk |
+| Sourcegraph | `cof_fd` | 21 hits : noyau / RT-Thread / FBInk et homonymes Fortran |
 | Arbre AOSP | `YAJATapps/android_hardware_aw`, branche `omni-12.1` | 2 687 fichiers, **0** chemin contenant `atw` |
 | TinaSDK | `DongshanPI/100ASK_V853-PRO_TinaSDK`, `radxa/allwinner-bsp` | 0 fichier utilisateur ATW |
 
 Le générateur vit donc dans une bibliothèque fermée d'Allwinner (HAL
-`libdisplay` / SDK VR), pas dans une source publiable. Le BSP lui-même ne
-l'exerce jamais : `atw.used` reste à 0 dans tous les usages vidéo.
+`libdisplay` / SDK VR), pas dans une source publiable. Le BSP noyau ne
+l'exerce jamais : aucun chemin ne pose `atw.used = 1`.
 
 ### 2.3 Le seul document exploitable : le brevet
 
