@@ -40,6 +40,16 @@ Ce qui ne marche pas :
 - Le repli GLES ne rend pas le 10 bits dans cette build Kodi
   (`CBaseRenderer::GetShaderFormat - unsupported format 179`) → écran noir.
   Et le GPU tient déjà 81 % d'un cœur en 4K **8 bits** : ce n'est pas un chemin.
+- **1080p 10 bits AFBC sur le plan** (patch Kodi 0012 retire, noyau a jour) :
+  le plan est enfin utilise (`fbYU10=1`, `CTL=ff000015`, `OVL_SIZE` 1919x1079,
+  `BLK_SIZE` 68x120, format `0x00090030`). Verdict visuel : **image verte**.
+  Vert = luminance presente, chrominance perdue : le defaut est dans la chaine
+  AFBC -> scaler -> blender, pas dans le decompresseur (le 1:1 reste correct).
+  Test en cours de validation : meme clip en **8 bits** (`YU08`, `0x0005002a`).
+- **`ovl_src` sans effet mesurable** : avec `vendor_align=1`, `ovl_src=0` et
+  `ovl_src=1` donnent tous deux 1919x1079. Soit `state->dst` vaut deja la
+  taille source pour une video mise a l'echelle, soit le parametre n'atteint
+  pas la branche (`0001-...afbc.patch:480`). A trancher.
 - **Piste n° 1 à éprouver** : `OVL_SIZE` écrit en espace destination alors que
   le BSP l'écrit en espace source (`de_rtmx.c:733-748` : `lay_win` vient de
   `crop32`, `ovl_win` en dérive). Paramètre de module `ovl_src` ajouté pour
