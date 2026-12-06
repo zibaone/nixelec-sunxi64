@@ -61,11 +61,13 @@ let
       -u "//setting[@id='services.zeroconf']" -v true \
       -u "//setting[@id='debug.showloginfo']" -v false \
       -u "//setting[@id='audiooutput.guisoundmode']" -v 0 \
+      -u "//setting[@id='audiooutput.audiodevice']" -v "ALSA:sysdefault:CARD=HDMI" \
       -u "//setting[@id='lookandfeel.soundskin']" -v "" \
       -d "//setting[@id='services.webserver']/@default" \
       -d "//setting[@id='services.esallinterfaces']/@default" \
       -d "//setting[@id='services.webserverpassword']/@default" \
       -d "//setting[@id='audiooutput.guisoundmode']/@default" \
+      -d "//setting[@id='audiooutput.audiodevice']/@default" \
       -d "//setting[@id='lookandfeel.soundskin']/@default" \
       "$settings"
   '';
