@@ -120,6 +120,31 @@ Ce qui est **déjà établi** (ne pas le re-chercher) :
 **Critère d'abandon** : si la génération des coefficients n'est pas établie
 après deux jours de recherche, basculer sur la piste B et l'écrire ici.
 
+## Scalaire : VSU8 contre VSU10 (piste la plus solide au 2026-12-06)
+
+Le BSP a **deux implementations de scaler**, selectionnees par canal
+(`priv->vsu_type`, `de_vsu.c:987-1000`) :
+
+- `de_vsu8_set_para` : registres `vsu8_reg`, 3 taps horizontaux / 2 verticaux ;
+- `de_vsu10_set_para` : registres `vsu10_reg`, **8 taps horizontaux / 4
+  verticaux** (`VSU10_TAP_NUM_HORI 8`, `VSU10_TAP_NUM_VERT 4`), blocs de
+  coefficients `VSU10_REG_BLK_COEFF0..5`.
+
+Ce que fait mainline (`sun8i_vi_scaler.c`) : uniquement le jeu VSU8 — tables
+`lan3coefftab32_*`, `bicubic8coefftab32_*`, `bicubic4coefftab32`, et aucune
+notion de profondeur. La selection des tables depend de `hsub`/`vsub`, jamais
+du nombre de bits.
+
+**Hypothese de travail** : le 10 bits mis a l'echelle emprunte un chemin de
+coefficients different (VSU10) que le pilote mainline ne programme pas, d'ou
+une chroma perdue (image verte) alors que la luminance reste bonne. Le 8 bits
+passe par le VSU8, correctement implemente, d'ou une image juste avec un bruit
+rare sur V (rouge).
+
+A verifier en premier : ou `vsu_type` est pose (table par SoC / par canal), et
+si le canal VI du H616 est VSU8 ou VSU10. Puis, si VSU10 : le jeu de registres
+et les 6 blocs de coefficients a implementer.
+
 ## Piste B — capture linéaire quand la vidéo doit être mise à l'échelle (repli)
 
 Déjà validée : le **linéaire P010** passe par le scaler VI et donne une image
