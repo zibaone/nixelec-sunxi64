@@ -46,6 +46,14 @@ Ce qui ne marche pas :
   Vert = luminance presente, chrominance perdue : le defaut est dans la chaine
   AFBC -> scaler -> blender, pas dans le decompresseur (le 1:1 reste correct).
   Test en cours de validation : meme clip en **8 bits** (`YU08`, `0x0005002a`).
+- **8 bits mis a l'echelle (1080p -> 4K, AFBC)** : image correcte, mais bruit
+  rare **sur le rouge** (chrominance V) et debit decodeur a **22 IRQ/s pour
+  30 fps** (~8 images/s perdues). Le 1:1 en 10 bits tient 29/s : c'est donc le
+  chemin AFBC -> scaler qui coute et qui abime la chroma.
+  Convergence avec le cas 10 bits : la chrominance se perd dans le tronçon
+  AFBC -> VSU -> blender, legerement en 8 bits (V), totalement en 10 bits
+  (image verte). Une seule cause, deux degres de gravite.
+  Formats compares : 8 bits `0x0005002a` (`YU08`), 10 bits `0x00090030` (`YU10`).
 - **`ovl_src` sans effet mesurable** : avec `vendor_align=1`, `ovl_src=0` et
   `ovl_src=1` donnent tous deux 1919x1079. Soit `state->dst` vaut deja la
   taille source pour une video mise a l'echelle, soit le parametre n'atteint
