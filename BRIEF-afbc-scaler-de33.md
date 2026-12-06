@@ -195,6 +195,27 @@ par le profil du banc (`modules/bench-kodi.nix`, `applySettings`). Verifie sur
 banc : `Opened device "sysdefault:CARD=HDMI"`, format `AE_FMT_S24NE4`, PCM
 `state: RUNNING`, aucune erreur d ecriture, son entendu.
 
+## Decision retenue (2026-12-06) : AFBC en 1:1 seulement
+
+Puisque le decompresseur est juste, le scaler juste, et que seul le transfert
+AFBC -> VSU perd la chroma, l AFBC n est demande que lorsque la taille du flux
+coincide avec le mode d affichage. Deux patches dans `nix-v4l2-request` :
+
+- Kodi publie la taille d ecran dans `V4L2_REQUEST_AFBC_MODE` avant d ouvrir le
+  decodeur (`0013-drmprime-afbc-1-1-seulement.patch`) ;
+- la selection du format de capture FFmpeg ne retient l AFBC que si la taille
+  codee egale ce mode (`v4l2_request_afbc_matches_mode`). Variable absente :
+  comportement precedent, donc aucun autre usage n est modifie.
+
+Matrice attendue sur le banc, a valider a l oeil :
+
+| Contenu | Chemin | Etat |
+|---|---|---|
+| 4K 10 bits | AFBC 1:1 | valide le 2026-12-05 (wait_vblank) |
+| 4K 8 bits | AFBC 1:1 | a confirmer |
+| 1080p 10 bits | P010 lineaire + scaler | valide le 2026-12-03 |
+| 1080p 8 bits | lineaire + scaler | a confirmer (le bruit sur V doit disparaitre) |
+
 ## Piste B — capture linéaire quand la vidéo doit être mise à l'échelle (repli)
 
 Déjà validée : le **linéaire P010** passe par le scaler VI et donne une image
