@@ -183,7 +183,16 @@ in
         # Desactive pour le test de course decodeur/affichage (2026-12-03) :
         # le contournement supprime l attente de fence avant liberation du
         # buffer, ce qui laisse le decodeur reecrire une image encore balayee.
-        # KODI_GBM_DISABLE_ASYNC_FENCE = "1";
+        #
+        # Reactive le 2026-12-06, la course etant couverte autrement : le patch
+        # Kodi 0011 attend desormais la fence de sortie du flip avant de rendre
+        # le tampon (WaitFlipDone). Mesure du jour : sans cette variable, le
+        # plan d interface porte une fence sans framebuffer (WARN_ON dans
+        # drm_atomic_helper_wait_for_fences, ligne 1854) ; ce commit ne se
+        # termine jamais, le CRTC reste « busy with a previous commit » et plus
+        # rien ne s affiche jusqu au reboot. Avec la variable : zero echec de
+        # commit sur une campagne de lecture complete.
+        KODI_GBM_DISABLE_ASYNC_FENCE = "1";
         V4L2_REQUEST_AFBC = if cfg.afbc then "1" else "0";
         PATH = lib.mkForce "/run/current-system/sw/bin:/run/wrappers/bin";
       };
