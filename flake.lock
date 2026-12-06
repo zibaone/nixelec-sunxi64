@@ -159,11 +159,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796538942,
-        "narHash": "sha256-d+BswpplfiK8MysM4vWERps94EcH1sIKNpuFWNnOBNQ=",
+        "lastModified": 1796546217,
+        "narHash": "sha256-XEDwSJrenUKSARGdLU7xDtTSlp9QYXjxbHxJqr1xzbs=",
         "owner": "zibaone",
         "repo": "nix-v4l2-request",
-        "rev": "965dfa4f9723a2d4221aa854566c3f4cad26fff4",
+        "rev": "e62b8b7676378946c62f22f805db1ef54e3754e2",
         "type": "github"
       },
       "original": {
