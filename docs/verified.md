@@ -88,6 +88,36 @@ measured are marked as such.
 | WiFi AIC8800D80 | `iw dev wlan0 link` | **measured 2026-11-19**: `wlan0` associated on 5 GHz (SSID `Livebox-4FE0`, 5540 MHz, −27 dBm), `192.168.1.54/24`, `wpa-psk` + `havenos-secrets` active after `havenos provision` |
 | HDMI / Kodi GBM | `/sys/class/drm/`, `dmesg`, `kodi-gbm` | **measured 2026-11-19**: the board DTS never enabled the display pipeline, so there was no DRM node at all and `kodi-gbm` restarted 102 times. With `&de`/`&hdmi` enabled and the connector declared (`d23e113`), a test DTB gives `card0`, `card0-HDMI-A-1`, `sun8i-dw-hdmi … v2.12a`, `kodi-gbm NRestarts=0`. Connector still `disconnected` — no screen plugged on this board yet. |
 
+### H618 trust / secure-boot observations (H96 Max H618, 2026-12-05)
+
+Read-only observations on the H96 Max H618 kiosk (LAN address omitted, NixOS
+`26.05.20261020.cd4ea8d`, kernel `7.0.14`). This is **not** the Zero3 reference
+board: SoC-level facts transfer, board-specific boot-chain facts do not.
+
+| Check | Observation | Status |
+|---|---|---|
+| SoC / board | `allwinner,sun50i-h618`; model `H96 Max H618` | measured 2026-12-05 |
+| U-Boot | `/proc/device-tree/chosen/u-boot,version` = `2025.04` | measured 2026-12-05 |
+| PSCI | `PSCIv1.1`, SMC Calling Convention `v1.5`, DT method `smc` | measured; BL31/TF-A provider **not identified** |
+| TEE | `CONFIG_TEE=y`, `CONFIG_OPTEE=m`; no `/dev/tee0`, empty `/sys/class/tee`, no `optee` module in the closure | OP-TEE **not active** |
+| TPM | no `/dev/tpm*`, no `/sys/class/tpm` | absent |
+| EFI | no `/sys/firmware/efi` | absent |
+| Lockdown LSM | `CONFIG_SECURITY_LOCKDOWN_LSM` not set | absent |
+| dm-verity | `CONFIG_DM_VERITY` not set; `/` is ext4 `rw` on `mmcblk1p2` | absent |
+| IMA | `CONFIG_IMA` not set | absent |
+| SID / ROTPK | `sunxi-sid0` exposes only `cpu-speed-grade`, `thermal-sensor-calibration`, `ephy-calibration`; no ROTPK cell | secure eFuse not readable from Linux |
+| TOC0 / ROTPK / eFuse | not measured | **Unknown** — requires FEL/UART on a spare board |
+
+**Consequence**: on this image, B1 is **not** backed by dm-verity or IMA, and
+`CONFIG_OPTEE=m` is only a config symbol: no TEE device exists and the module is
+not shipped in the closure. Secure boot (TOC0, `ROTPK_HASH`, eFuse) remains
+**Unknown** for H618. Do not promote H618 from these observations; they are
+negative/read-only facts, not a secure-boot validation.
+
+**Zero3 status (2026-12-05)**: not reachable. The former Zero3 LAN address now
+answers as `aspire-a114` (x86_64), and the `orangepizero3-edge-kodi` roost alias
+times out. No Zero3-specific measurement was made in this batch.
+
 ## Sources
 
 - `nix-v4l2-request/docs/fenetrage-kodi-gbm.md`
