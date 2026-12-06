@@ -145,6 +145,42 @@ A verifier en premier : ou `vsu_type` est pose (table par SoC / par canal), et
 si le canal VI du H616 est VSU8 ou VSU10. Puis, si VSU10 : le jeu de registres
 et les 6 blocs de coefficients a implementer.
 
+## Ce qui est elimine, et ou cela laisse la recherche (2026-12-06)
+
+Hypotheses testees et **ecartees** :
+
+1. **ATW / coefficients fournis par l espace utilisateur** : aucune source
+   publique du generateur, et surtout `atw.used` n est jamais pose par le noyau
+   vendor. Le decompte `atw_` est nul dans la serie mainline v350.
+2. **OVL_SIZE dans le mauvais espace** : `ovl_src=1` programme bien la fenetre
+   source (`OVL_SIZE` 1919x1079, `BLK_SIZE` 68x120) et l image reste fautive.
+   Le parametre est sans effet mesurable cote registre.
+3. **Scaler VSU10 absent** : la table `de330_mode0_scaler_type[]` donne VSU10 au
+   canal **UI** seulement ; les canaux video sont en **VSU8**, celui que
+   mainline implemente.
+4. **Sous-echantillonnage faux** : `drm_fourcc.c` declare `YUV420_8BIT` et
+   `YUV420_10BIT` en `hsub=2, vsub=2`, identiques.
+
+Fait decisif deja mesure : **un 1080p P010 *lineaire* mis a l echelle en 4K est
+net et stable** (mesure du 2026-12-03, jusqu a 2560 de large). Le scaler sait
+donc traiter le 10 bits. Le defaut est propre a la **combinaison AFBC 10 bits +
+scaler**, c est-a-dire a la sortie du decompresseur FBD vers le VSU.
+
+Comparaison de registres 8 bits / 10 bits, meme clip, meme rapport d echelle :
+seul `0x4008` differe hors tables de coefficients (registre adaptatif du bloc
+de bruit, non pilote par mainline). Les tables de coefficients, elles,
+different — a elucider : soit un `pt_coef` different, soit des tables ecrites
+par un autre canal.
+
+Pistes suivantes, dans l ordre :
+- comparer, dans `de_fbd_atw.c` du BSP, la configuration du FBD quand le VSU est
+  engage (mode « fbd + scale ») avec la notre : champs dependant de la
+  profondeur, `COLOR0`/`COLOR1`, SBS, et surtout le format d entree declare au
+  canal (px_fmt decompresse contre px_fmt AFBC) ;
+- verifier la contrainte de **line buffer** du scaler (`scale_line_buffer_*` dans
+  `de_feat`) : en 10 bits elle double, et le BSP la teste avant d activer
+  certains modes.
+
 ## Piste B — capture linéaire quand la vidéo doit être mise à l'échelle (repli)
 
 Déjà validée : le **linéaire P010** passe par le scaler VI et donne une image
