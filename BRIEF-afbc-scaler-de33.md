@@ -209,12 +209,24 @@ coincide avec le mode d affichage. Deux patches dans `nix-v4l2-request` :
 
 Matrice attendue sur le banc, a valider a l oeil :
 
-| Contenu | Chemin | Etat |
+| Contenu | Chemin | Etat au 2026-12-06 |
 |---|---|---|
-| 4K 10 bits | AFBC 1:1 | valide le 2026-12-05 (wait_vblank) |
-| 4K 8 bits | AFBC 1:1 | a confirmer |
-| 1080p 10 bits | P010 lineaire + scaler | valide le 2026-12-03 |
-| 1080p 8 bits | lineaire + scaler | a confirmer (le bruit sur V doit disparaitre) |
+| 4K 10 bits | AFBC 1:1 | **propre** (verdict visuel) |
+| 1080p 10 bits | P010 lineaire + scaler | **propre** (verdict visuel), 29 img/s |
+| 1080p 8 bits | lineaire + scaler | **propre** |
+| 4K 8 bits | lineaire | **propre** |
+
+Deux corrections ont ete necessaires pour arriver la :
+
+1. **Masques de couleur en 10 bits.** Avec `vendor_align`, le pilote ecrit
+   `COLOR0`/`COLOR1` attendus par le BSP (`0x000003ff` et `0x03ff03ff`). Un
+   registre reste parfois sur la valeur 8 bits (`0x02000200`) quand la
+   configuration complete n est pas reecrite : ces masques remplissent les blocs
+   vides du mode sparse, d ou un bruit rare et localise sur la chroma (rouge).
+2. **AFBC 8 bits ecarte.** Sur un aplat en mouvement, un rectangle gris devenait
+   bruite avec du rose : l AFBC 8 bits a ses propres artefacts et n apporte rien,
+   le lineaire 8 bits etant correct. La regle finale est donc :
+   `AFBC` si et seulement si `10 bits` **et** `taille == mode`.
 
 ## Piste B — capture linéaire quand la vidéo doit être mise à l'échelle (repli)
 
