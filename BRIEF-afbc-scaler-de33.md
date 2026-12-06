@@ -181,6 +181,20 @@ Pistes suivantes, dans l ordre :
   `de_feat`) : en 10 bits elle double, et le BSP la teste avant d activer
   certains modes.
 
+## Audio HDMI du banc (2026-12-06)
+
+Kodi choisissait `sysdefault`, qui resout vers la carte **Codec** (codec
+analogique du H616) : `snd_pcm_writei(-5) Input/output error` en boucle, aucune
+sortie audible. Les cartes ALSA sont pourtant les bonnes :
+
+    card 0 : sun4i-codec  (H616 Audio Codec)
+    card 1 : HDMI
+
+Correction : `audiooutput.audiodevice = ALSA:sysdefault:CARD=HDMI`, appliquee
+par le profil du banc (`modules/bench-kodi.nix`, `applySettings`). Verifie sur
+banc : `Opened device "sysdefault:CARD=HDMI"`, format `AE_FMT_S24NE4`, PCM
+`state: RUNNING`, aucune erreur d ecriture, son entendu.
+
 ## Piste B — capture linéaire quand la vidéo doit être mise à l'échelle (repli)
 
 Déjà validée : le **linéaire P010** passe par le scaler VI et donne une image
