@@ -131,6 +131,13 @@ let
         CONFIG_DWMAC_SUN8I=m
         CONFIG_MODULE_ALLOW_BTF_MISMATCH=y
         CONFIG_PWM_SUNXI_ENHANCE=m
+        # WiFi AIC8800D80 (SDIO). Le config Armbian 7.3.6 ne porte plus ces
+        # symboles alors que les patches 3401 + kbuild sont appliques : sans
+        # eux, aucun aic8800_*.ko n'est construit (mesure 2026-12-07 : wlan0
+        # absent sur la H96 #2). Le config 7.0.14 les avait.
+        CONFIG_AIC_SDIO_WLAN_SUPPORT=y
+        CONFIG_AIC8800_WLAN_SUPPORT=m
+        CONFIG_AIC8800_BTLPM_SUPPORT=m
       '';
 
       # Ces symboles ne dépendent d'aucun patch vendor : ils restent dans le
