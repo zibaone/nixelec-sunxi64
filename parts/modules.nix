@@ -135,9 +135,11 @@ let
         # symboles alors que les patches 3401 + kbuild sont appliques : sans
         # eux, aucun aic8800_*.ko n'est construit (mesure 2026-12-07 : wlan0
         # absent sur la H96 #2). Le config 7.0.14 les avait.
+        # BTLPM (Bluetooth) est volontairement absent : son rfkill.c inclut
+        # linux/of_gpio.h, supprime en 7.3, et le WiFi n'en depend pas
+        # (echec CI 2026-12-07, run 47937604396).
         CONFIG_AIC_SDIO_WLAN_SUPPORT=y
         CONFIG_AIC8800_WLAN_SUPPORT=m
-        CONFIG_AIC8800_BTLPM_SUPPORT=m
       '';
 
       # Ces symboles ne dépendent d'aucun patch vendor : ils restent dans le
