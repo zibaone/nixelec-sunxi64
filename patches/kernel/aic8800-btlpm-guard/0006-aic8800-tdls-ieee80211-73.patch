@@ -3,12 +3,7 @@ tdls_discover_resp n'a plus action_code.
 
 --- a/drivers/net/wireless/aic8800_sdio/aic8800_fdrv/rwnx_tdls.c
 +++ b/drivers/net/wireless/aic8800_sdio/aic8800_fdrv/rwnx_tdls.c
-@@ -1,4 +1,3 @@
--@@ -0,0 +1,786 @@
- /**
-  ******************************************************************************
-  *
-@@ -116,11 +115,10 @@
+@@ -115,11 +115,10 @@
  
  	switch (action_code) {
  	case WLAN_PUB_ACTION_TDLS_DISCOVER_RES:
