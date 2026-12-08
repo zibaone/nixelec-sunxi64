@@ -1,0 +1,16 @@
+Le Makefile racine du driver force CONFIG_AIC8800_BTLPM_SUPPORT := m, même
+quand le Kconfig ne le demande pas. Son rfkill.c inclut linux/of_gpio.h,
+supprimé en 7.3, et le code utilise l'API legacy of_get_named_gpio : le module
+Bluetooth ne compile pas. Le WiFi n'en dépend pas (aic8800_bsp + aic8800_fdrv
+suffisent), donc on désactive le module plutôt que de réécrire ce code vendor.
+
+Échec mesuré : run CI 47947196194, btlpm/rfkill.c:21 fatal error of_gpio.h.
+
+--- a/drivers/net/wireless/aic8800_sdio/Makefile
++++ b/drivers/net/wireless/aic8800_sdio/Makefile
+@@ -1,4 +1,4 @@
+-CONFIG_AIC8800_BTLPM_SUPPORT := m
++CONFIG_AIC8800_BTLPM_SUPPORT := n
+ CONFIG_AIC8800_WLAN_SUPPORT := m
+ CONFIG_AIC_SDIO_WLAN_SUPPORT := m
+ 

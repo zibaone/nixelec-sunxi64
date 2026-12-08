@@ -97,6 +97,9 @@ let
             # Apres h96-max : son 0001 modifie la dtsi H96 que ce dernier cree.
             "sunxi-7.0-board-audio"
             "sunxi-7.0-aic8800-kbuild"
+            # Le Makefile du driver force le module Bluetooth, qui ne compile
+            # pas en 7.3 (of_gpio.h supprime) : on le desactive.
+            "aic8800-btlpm-guard"
             # Veille : watchdog et reveil IR, independants des series
             # precedentes ; en dernier pour ne pas decaler leurs hunks.
             "sunxi-7.0-veille"
