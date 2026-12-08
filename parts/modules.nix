@@ -255,6 +255,10 @@ let
         # cfg80211 7.3 : ops key en wireless_dev, new_sta/del_sta en wdev,
         # probe_status gagne un link_id (CI 47976295076).
         "aic8800-btlpm-guard/0004-aic8800-fdrv-cfg80211-73.patch"
+        # Suite du meme portage : netdev_info/priv restants, cookie mgmt_tx
+        # par valeur, link_addr de remain_on_channel, tdls aplati en 7.3.
+        "aic8800-btlpm-guard/0005-aic8800-fdrv-cfg80211-73-suite.patch"
+        "aic8800-btlpm-guard/0006-aic8800-tdls-ieee80211-73.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
