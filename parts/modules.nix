@@ -246,6 +246,9 @@ let
         # BTLPM_SUPPORT := m), qui ne compile pas en 7.3 : rfkill.c inclut
         # linux/of_gpio.h, supprime. Le WiFi n'en depend pas (CI 47953470845).
         "aic8800-btlpm-guard/0001-aic8800-disable-btlpm.patch"
+        # strncpy() sans <linux/string.h> : include implicite supprime en 7.3
+        # (CI 47963266681, rwnx_msg_tx.c:4208).
+        "aic8800-btlpm-guard/0002-aic8800-fdrv-string-include.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
