@@ -97,9 +97,6 @@ let
             # Apres h96-max : son 0001 modifie la dtsi H96 que ce dernier cree.
             "sunxi-7.0-board-audio"
             "sunxi-7.0-aic8800-kbuild"
-            # Le Makefile du driver force le module Bluetooth, qui ne compile
-            # pas en 7.3 (of_gpio.h supprime) : on le desactive.
-            "aic8800-btlpm-guard"
             # Veille : watchdog et reveil IR, independants des series
             # precedentes ; en dernier pour ne pas decaler leurs hunks.
             "sunxi-7.0-veille"
@@ -245,6 +242,10 @@ let
         # tombe (CI 46513316307). Voir `aic8800-7.3/README.md`.
         "aic8800-7.3/3401-net-wireless-backport-aic8800-sdio-v2025_0926_91c9dae5-mm2.patch"
         "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
+        # Le Makefile du driver force le module Bluetooth (CONFIG_AIC8800_
+        # BTLPM_SUPPORT := m), qui ne compile pas en 7.3 : rfkill.c inclut
+        # linux/of_gpio.h, supprime. Le WiFi n'en depend pas (CI 47953470845).
+        "aic8800-btlpm-guard/0001-aic8800-disable-btlpm.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
