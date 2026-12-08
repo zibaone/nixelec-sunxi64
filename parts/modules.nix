@@ -252,6 +252,9 @@ let
         # strncpy() a disparu du noyau 7.3 : 4 appels remplaces par strscpy()
         # (CI 47968505817) ; rwnx_platform.c n'inclut pas linux/string.h.
         "aic8800-btlpm-guard/0003-aic8800-fdrv-strscpy.patch"
+        # cfg80211 7.3 : ops key en wireless_dev, new_sta/del_sta en wdev,
+        # probe_status gagne un link_id (CI 47976295076).
+        "aic8800-btlpm-guard/0004-aic8800-fdrv-cfg80211-73.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
