@@ -249,6 +249,9 @@ let
         # strncpy() sans <linux/string.h> : include implicite supprime en 7.3
         # (CI 47963266681, rwnx_msg_tx.c:4208).
         "aic8800-btlpm-guard/0002-aic8800-fdrv-string-include.patch"
+        # strncpy() a disparu du noyau 7.3 : 4 appels remplaces par strscpy()
+        # (CI 47968505817) ; rwnx_platform.c n'inclut pas linux/string.h.
+        "aic8800-btlpm-guard/0003-aic8800-fdrv-strscpy.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
