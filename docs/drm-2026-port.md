@@ -271,6 +271,39 @@ cette fenêtre n'est le correctif** : `docs/de33-rcq.md` a déjà écarté
 l'absence de latch par deux mesures. Le temps de CI est mieux dépensé sur la
 synchronisation décodeur/affichage que sur l'import.
 
+**Mise à jour 2026-12-09 — le bon socle est upstream, pas la série BSP 2026.**
+
+La recherche amont change la conclusion de « plus tard » : il existe déjà une
+voie DE33 upstream, et un décodeur H616 complet en PR Armbian.
+
+- **DE33 mainline** : la v8 de Ryan Walklin (mars 2025, 11 patches) est
+  volontairement **RGB seulement** — YUV et AFBC en sont retirés parce que le
+  DE33 ajoute RCQ/DMA shadowing et que le timing des écritures YUV n'est pas
+  encore réglé. La v2 de Jernej (2026-05-09, 8 patches) ajoute la gestion des
+  plans et les bindings ; la suite « remaining patches » du pipeline complet
+  est WIP dans `jernejsk/linux-1` (`sun4i-drm-refactor`, dernier commit
+  2025-03-16) et n'est pas upstream.
+- **H700 / RG40XX V** (`x213212/rg40xxv-mainline`, Linux 7.2) : port working
+  tree de 120 fichiers qui fait tourner le DE33-era avec un **flux RDMA
+  two-phase**, TCON, HDMI PHY, scalers UI/VI, CSC, IOMMU, et touche les cartes
+  H616/H618. C'est la référence la plus proche d'un RCQ DE33 qui marche, mais
+  ce n'est pas upstream.
+- **Décodeur H616** : la PR Armbian #11321 (SomeComputerGuy, ouverte
+  2026-11-10, head `pr2/feat/sunxi-h616-vdec-spec`) reprend le travail Cedrus
+  non posté de Jernej (`h616-cedrus`, `h616-mpeg4`, 2026-10) : H.265 Main10,
+  VP9 Profile 2, 6K, VC-1, MPEG-4, **AFBC/P010**, offset AFBC dans le compose.
+  C'est la base à adopter pour la lane média, à la place de notre série locale.
+- **LibreELEC** : `c38576a` (2025-12-15) « Restore DRM AFBC support » est dans
+  master ; les patches 0200-0259 mesurés ici sont la variante BSP 2026, pas la
+  voie upstream. Le forum LibreELEC confirme que H618 n'est pas supporté
+  officiellement (CPU 50-70 % sur les flux HD) — nous sommes en avance sur la
+  capacité, pas sur l'intégration upstream.
+
+**Conséquence** : le port D n'est pas « réécrire 2026 » ; c'est **adopter la
+série DE33 upstream + le port H700 pour le RCQ/TCON**, et prendre la PR #11321
+pour le décodeur. La série BSP 2026 reste une référence de registres, pas la
+base de merge.
+
 ## 8. Coût réel et risques
 
 Hypothèse de coût : un cycle = build noyau aarch64 en CI (50-95 min) +
@@ -347,3 +380,47 @@ Les sorties complètes sont dans
 `/home/meh/.hermes/profiles/havenos/cache/scratch/drm2026/` (`results2.json`,
 `seq2.json`, `vanilla.json`) ; ce sont des fichiers de travail, pas des
 artefacts versionnés.
+
+## 11. Autres implémentations (vérifié 2026-12-09)
+
+| Qui | Quoi | État | Usage pour nous |
+|---|---|---|---|
+| Ryan Walklin, DE33 v8 (2025-03) | DE33 RGB, refactor mixer/scaler/CSC ; YUV+AFBC retirés | posté, non mergé | socle upstream RGB/planes ; pas AFBC/RCQ |
+| Jernej, DE33 v2 (2026-05-09) | planes management, bindings | posté, non mergé | base bindings/planes ; suite WIP |
+| `jernejsk/linux-1` `sun4i-drm-refactor` | pipeline complet WIP | dernier commit 2025-03-16 | référence ; à comparer au BSP 2026 |
+| `jernejsk/linux-1` `h616-cedrus` / `h616-mpeg4` | Cedrus H616 VP9/H.265 10-bit/6K/VC-1/MPEG-4/AFBC | 2026-10-07/09 | **décodeur** ; via PR #11321 |
+| Armbian PR #11321 | série h616-vdec 7.3, AFBC/P010, 6K, VP9, VC-1, MPEG-4 | open 2026-11-10, head `pr2/feat/sunxi-h616-vdec-spec` | **adopter** pour la lane média |
+| `x213212/rg40xxv-mainline` | port H700 DE33/RCQ two-phase/TCON/HDMI/scalers/IOMMU | working tree, pas upstream | **référence RCQ/TCON** ; cherry-pick display |
+| LibreELEC `c38576a` | restore DRM AFBC | master | référence AFBC display |
+| LibreELEC forum | H618 non supporté ; CPU 50-70 % | communauté | confirme l'avance capacité |
+
+Vérifications locales : le noyau 7.3.6 du store n'a **ni `sun8i_rdma.c` ni
+`sun50i_afbc.c`** dans `drivers/gpu/drm/sun4i` (grep `rdma|rcq` vide) ; notre
+AFBC est un patch hors arbre. Le `nixbian-docs` `patches.drm` (sunxi-6.18)
+contient 43 patches DE33 (planes, bindings, TCON, HDMI PHY) mais **pas**
+d'AFBC/RCQ : c'est la série display upstream, pas la pile BSP 2026.
+
+## 12. Planification de D — plus tard
+
+**Décision** : D reste après F/fences et K/L ; il n'entre pas dans la boucle
+capacité actuelle. Il est planifié comme chantier de fond, pas comme correctif.
+
+| Élément | Décision |
+|---|---|
+| Déclencheur | F/fences ne corrigent pas les blocs 16x16 ; ou objectif upstream H616 ; ou besoin de writeback/TCON |
+| Base | DE33 upstream v2/v8 + WIP `jernejsk/linux-1` + port H700 ; BSP 2026 = référence seulement |
+| Décodeur | PR Armbian #11321, pas notre fork |
+| Set minimal | `0218+0231` (1 cycle, GO), `0246` (1 cycle, GO conditionnel), RCQ 0223-0230 (4-8 cycles) |
+| Découpage RCQ | branche dédiée, derrière Kconfig/param, tous les plans, matrice NV12 ; pas de merge avant gate |
+| Coût | 4-8 cycles CI (4-13 h build) + jours de mise au point, un seul build noyau, banc `.28` |
+| Gate | 4K NV12 identique, zéro timeout, 1080p/1440p inchangés ; si F/fences corrigent, D reste upstream-only |
+| Interdits | `.27`, production, import BSP wholesale, deux agents sur le même worktree |
+
+**Leçon (2026-12-09)** : le socle display aurait dû être la série DE33 upstream
+et le port H700 dès le début, et le décodeur la PR Armbian #11321 ; nous avons
+payé un fork local (AFBC/FBD/Kodi) qui reste utile pour la matrice de mesure et
+la règle de format, mais qui ne doit pas devenir la base long terme.
+
+**Prochaine action** : ne rien merger de D. La lane E (decoder sync) est
+proposée séparément : comparer notre série `media-7.3` à la PR #11321 et
+adopter les patches H616, après les CI K/F.
