@@ -438,13 +438,18 @@ hwdevice avec `afbc_mode`, mais `CRendererDRMPRIME::Create` reste
 `format=0x30313050` (P010), le plan vidéo n'a pas de fb, et le 4K50 Main10
 part en GLES.
 
-Le backlog #63 est plus précis que la branche : la série **28 patches**
-(main spike `b711482` / nixbian) a déjà l'AFBC **HEVC** — `V4L2_REQUEST_AFBC=1`
-négocie AS01, `sizeimage` 17,2 Mo contre 40,4 Mo P010, **62,2 img/s** en 4K50
-Main10. P010 est simplement placé avant les entrées AFBC HEVC dans
-`cedrus_formats[]`. La branche F (`e550819`) n'a que l'AFBC **VP9** dans
-`patches/kernel/media-7.3` ; le H.265 AFBC n'y est pas. C'est le premier
-maillon manquant.
+Le backlog #63 est plus précis : la série **Armbian 7.3** (743 patches)
+contient `media-cedrus-Implement-AFBC-YUV420-formats-for-H265.patch` ; le noyau
+F l'applique et **expose AS01** pour HEVC — `V4L2_REQUEST_AFBC=1` négocie
+AS01, `sizeimage` 17,2 Mo contre 40,4 Mo P010, **62,2 img/s** en 4K50 Main10.
+P010 est simplement placé avant les entrées AFBC HEVC dans `cedrus_formats[]`.
+Le dossier local `patches/kernel/media-7.3` de la branche F n'a que l'AFBC
+**VP9**, mais l'arbre final a bien le H.265 AFBC via la série Armbian. Le P010
+du banc n'est donc pas un manque noyau : c'est la sélection utilisateur
+(FFmpeg 0005 qui compare le coded paddé 3840x2176 au mode 3840x2160, ou le
+`deviceOpts` de Kodi 0013). La lane K2 vérifie ; la lane E adopte la PR #11321
+pour les correctifs reconstruct/offset/VP9/6K, pas pour ajouter un AFBC déjà
+présent.
 
 Le FFmpeg est le second suspect : la CLI patchée sur le banc avec
 `V4L2_REQUEST_AFBC_MODE=3840x2160` rend P010 (40,4 Mo), alors que l'ancien
@@ -457,7 +462,18 @@ Le test VP9 4K10 AFBC échoue aussi :
 `CTL=00000000` ; le FBD n'est pas programmé.
 
 Bilan : le Kodi 0013 (règle 1:1), le FFmpeg 0005 (mode par flux) et le FBD F
-sont prêts ; il manque **l'AFBC H.265 dans la série noyau de la branche F** et
-la sélection effective côté FFmpeg. Les deux lanes sont lancées ; le pilote
+sont prêts ; le noyau F a l'AFBC H.265 via l'Armbian 743, mais la sélection
+FFmpeg reste à corriger (coded paddé). Les deux lanes sont lancées ; le pilote
 buildera le noyau E (1 cycle CI) et testera le 4K50 Main10 AFBC 1:1 puis le
 FBD.
+
+**Rapport E (2026-12-09)** : la branche `feat/h616-vdec-pr11321` (`36f45db`,
+mergée ff dans `spike/h618-4k-all`) adopte les **58 patches** `h616-vdec` de
+la PR #11321 (série 61 avec DI300) ; **61/61** en `git apply` sur la base
+Armbian 7.3.6 + 743 patches, **59 propres + 2 fuzz** sur la base F. La série
+Armbian 7.3 a déjà l'AFBC H.265 (`media-cedrus-Implement-AFBC-YUV420-formats-for-H265.patch`) ;
+c'est notre série locale `media-7.3` qui ne l'avait pas. Le P010 du banc vient
+donc probablement du FFmpeg 0005 : le coded HEVC 4K est paddé 3840x2176, le
+mode 3840x2160, et le 0005 compare le coded au mode. K2 vérifie. E ajoute
+aussi reconstruct/offset `top=4`/VP9/6K. Build noyau CI **48319247654** en
+cours.
