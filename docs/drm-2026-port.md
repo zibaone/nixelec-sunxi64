@@ -475,5 +475,13 @@ Armbian 7.3 a déjà l'AFBC H.265 (`media-cedrus-Implement-AFBC-YUV420-formats-f
 c'est notre série locale `media-7.3` qui ne l'avait pas. Le P010 du banc vient
 donc probablement du FFmpeg 0005 : le coded HEVC 4K est paddé 3840x2176, le
 mode 3840x2160, et le 0005 compare le coded au mode. K2 vérifie. E ajoute
-aussi reconstruct/offset `top=4`/VP9/6K. Build noyau CI **48319247654** en
-cours.
+E ajoute aussi reconstruct/offset `top=4`/VP9/6K. Build noyau CI **48319247654**
+vert.
+
+**Banc E (2026-12-09)** : toplevel `cypdj53513…` déployé sur `.28`. Le 4K50
+Main10 reste P010 (`Create 0x30313050`, `AFBC 1:1` log, plan vidéo sans fb) ;
+le noyau E expose AS01, donc le bloquant est bien la sélection FFmpeg 0005
+(coded paddé 3840x2176 vs mode 3840x2160)/Kodi. Le VP9 4K10 échoue toujours
+`set controls failed EINVAL` (`fb` RGB, `CTL=0`), malgré les correctifs VP9 de
+la PR ; à traiter séparément (contrôles `V4L2_VP9` FFmpeg/noyau). K2 priorité
+H.265.
