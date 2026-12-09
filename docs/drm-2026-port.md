@@ -495,3 +495,14 @@ puis `Create 0x30313050`. Le 0005 marche en CLI, pas dans le chemin Kodi
 (`avctx->width/height` ou `hw_device_ctx`/`deviceOpts`) : **K2b/K3** à ouvrir.
 VP9 EINVAL : racine dans `v4l2_request_vp9_init` (`fill_frame` avec `s->w/h=0`
 → `frame_width_minus_1=0xFFFFFFFF`) ; lane séparée.
+
+**K2b / banc vert (2026-12-09)** : `2ba0e71` corrige la boucle d'énumération
+AFBC : elle acceptait P010 (énuméré avant AS01 par le noyau E) tout en
+loguant « AFBC requested ». Seules les entrées `.afbc` de la table sont
+maintenant considérées. CI `48349544177` verte ; F `47857cd`, toplevel
+`rvy8ij1…` déployé. Le 4K50 Main10 est enfin AFBC 1:1 : `Create
+format=0x30315559 modifier=0x800000000000061 linear10=false`, `findPlane=true`,
+`Map fourcc=0x30315559 3840x2160 planes=1 modifier=0x800000000000061`, plan
+vidéo fb actif, aucun `commit_failed`/`ERANGE`/`WARN_ON`. Contrôle visuel à
+faire : offset de 4 lignes (conformance window / Kodi 0007), propreté FBD et
+fps. VP9 reste une lane séparée.
