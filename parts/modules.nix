@@ -297,9 +297,7 @@ let
           if spike then
             spikePatches
           else if media then
-            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (
-              if afbc then afbcPatches else [ ]
-            )
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
           else
             localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";
