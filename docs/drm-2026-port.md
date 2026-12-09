@@ -485,3 +485,13 @@ le noyau E expose AS01, donc le bloquant est bien la sélection FFmpeg 0005
 `set controls failed EINVAL` (`fb` RGB, `CTL=0`), malgré les correctifs VP9 de
 la PR ; à traiter séparément (contrôles `V4L2_VP9` FFmpeg/noyau). K2 priorité
 H.265.
+
+**K2 (2026-12-09)** : `6474daf` corrige la comparaison coded → taille
+affichée, vérifie le `S_FMT` et ne laisse le veto `V4L2_REQUEST_AFBC=0` que
+pour le repli env ; CI `48324368001` verte. La CLI x86 en gdb donne bien
+`needed=1` (HEVC 1080p/4K paddé). Le toplevel F `efaaae7` (`nkmpb0…`) est
+déployé, mais Kodi 4K50 reste P010 : `AFBC 1:1, stream size matches mode`
+puis `Create 0x30313050`. Le 0005 marche en CLI, pas dans le chemin Kodi
+(`avctx->width/height` ou `hw_device_ctx`/`deviceOpts`) : **K2b/K3** à ouvrir.
+VP9 EINVAL : racine dans `v4l2_request_vp9_init` (`fill_frame` avec `s->w/h=0`
+→ `frame_width_minus_1=0xFFFFFFFF`) ; lane séparée.
