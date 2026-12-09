@@ -422,5 +422,42 @@ payé un fork local (AFBC/FBD/Kodi) qui reste utile pour la matrice de mesure et
 la règle de format, mais qui ne doit pas devenir la base long terme.
 
 **Prochaine action** : ne rien merger de D. La lane E (decoder sync) est
-proposée séparément : comparer notre série `media-7.3` à la PR #11321 et
-adopter les patches H616, après les CI K/F.
+**lancée** : branche `feat/h616-vdec-pr11321`, worktree `h616-vdec`, base
+`8d7cf90` ; adoption de la série `h616-vdec` de la PR #11321 (ou de la série
+28 patches du main spike `b711482` pour l'AFBC H.265), sans build. Le pilote
+buildera ensuite l'unique noyau E et testera le 4K50 Main10 AFBC 1:1.
+La lane K2 (FFmpeg) est **lancée** en parallèle : branche
+`feat/h618-afbc-import`, worktree `kodi-import` ; diagnostic de la sélection
+0005, sans banc ni noyau.
+
+## 13. Banc 2026-12-09 — le 4K10 HEVC reste P010
+
+Le toplevel F (`rbmd0knl…`, noyau F + Kodi K `1fc1e7b`) est déployé sur `.28`.
+Kodi 0013 publie bien `AFBC 1:1, coded size matches mode 3840x2160` et crée le
+hwdevice avec `afbc_mode`, mais `CRendererDRMPRIME::Create` reste
+`format=0x30313050` (P010), le plan vidéo n'a pas de fb, et le 4K50 Main10
+part en GLES.
+
+Le backlog #63 est plus précis que la branche : la série **28 patches**
+(main spike `b711482` / nixbian) a déjà l'AFBC **HEVC** — `V4L2_REQUEST_AFBC=1`
+négocie AS01, `sizeimage` 17,2 Mo contre 40,4 Mo P010, **62,2 img/s** en 4K50
+Main10. P010 est simplement placé avant les entrées AFBC HEVC dans
+`cedrus_formats[]`. La branche F (`e550819`) n'a que l'AFBC **VP9** dans
+`patches/kernel/media-7.3` ; le H.265 AFBC n'y est pas. C'est le premier
+maillon manquant.
+
+Le FFmpeg est le second suspect : la CLI patchée sur le banc avec
+`V4L2_REQUEST_AFBC_MODE=3840x2160` rend P010 (40,4 Mo), alors que l'ancien
+0001 avec `V4L2_REQUEST_AFBC=1` rendait AS01 (backlog #63). Le 0005, le
+`v4l2_request_afbc_needed`, le call site de sélection et le dictionnaire
+`deviceOpts` de Kodi 0013 sont à auditer. La lane K2 s'en charge.
+
+Le test VP9 4K10 AFBC échoue aussi :
+`v4l2_request_queue_decode: set controls failed … Invalid argument (22)`,
+`CTL=00000000` ; le FBD n'est pas programmé.
+
+Bilan : le Kodi 0013 (règle 1:1), le FFmpeg 0005 (mode par flux) et le FBD F
+sont prêts ; il manque **l'AFBC H.265 dans la série noyau de la branche F** et
+la sélection effective côté FFmpeg. Les deux lanes sont lancées ; le pilote
+buildera le noyau E (1 cycle CI) et testera le 4K50 Main10 AFBC 1:1 puis le
+FBD.
