@@ -67,10 +67,14 @@ let
 
       patchDir = ../patches/kernel;
 
-      # Série média H616/H618 (VP9, P010 10 bits, DI300, VC-1, correctifs
-      # cedrus), rebasée sur 7.3.6 + série Armbian. L'ordre vient du fichier
-      # `series` : les thèmes en dépendent (VP9 avant P010, etc.). Vérifié
-      # appliquer sans rejet ni fuzz sur la base Armbian 743 patchs.
+      # Série média H616/H618 adoptée de la PR armbian/build#11321
+      # (SomeComputerGuy/build, branche pr2/feat/sunxi-h616-vdec-spec,
+      # commit d0add09) : 58 patches `h616-vdec/` dans l'ordre exact du
+      # series.conf de la PR (VP9, P010 10 bits, AFBC H.265/VP9, VC-1,
+      # MPEG-4, 6K, correctifs cedrus), puis les patches DI300 de cette
+      # couche. Base 7.3.6 + série Armbian 743 patches. Vérifié : 59 patches
+      # en `git apply` propre, 2 avec fuzz 2 (reset-VE, décalés par
+      # `cedrus-wait-dst-fences.patch` appliqué avant), aucun rejet.
       mediaPatches = map (rel: "${patchDir}/media-7.3/${rel}") (
         builtins.filter (l: l != "") (
           lib.splitString "\n" (builtins.readFile "${patchDir}/media-7.3/series")
