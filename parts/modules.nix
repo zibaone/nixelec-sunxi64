@@ -252,9 +252,13 @@ let
       # scanné par le display engine. Portage du patch 6.12 de Jernej
       # Skrabec sur 7.3.6 ; voir l'en-tête du patch pour les hunks réécrits
       # (layer->cfg, sun8i_csc_config, saut du format_to_hw en AFBC).
-      afbcPatches = [
-        "${patchDir}/media-7.3-afbc/0001-drm-sun4i-de3-implement-afbc.patch"
-      ];
+      # 0002 expose les écarts restants au BSP DE33 (format d'entrée, SBS,
+      # COLOR, OVL_SIZE source, ligne du scaler) comme paramètres de module.
+      afbcPatches = map (rel: "${patchDir}/media-7.3-afbc/${rel}") (
+        builtins.filter (l: l != "") (
+          lib.splitString "\n" (builtins.readFile "${patchDir}/media-7.3-afbc/series")
+        )
+      );
 
       kernel = helpers.buildKernel {
         inherit meta;
@@ -293,7 +297,9 @@ let
           if spike then
             spikePatches
           else if media then
-            mediaVendorPatches ++ spikePatches ++ viYuvPatches
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (
+              if afbc then afbcPatches else [ ]
+            )
           else
             localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";

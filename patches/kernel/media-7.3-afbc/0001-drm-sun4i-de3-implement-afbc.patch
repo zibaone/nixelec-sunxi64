@@ -1,10 +1,12 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Jernej Skrabec <jernej.skrabec@gmail.com>
+From: zibao <zibaone@proton.me>
 Date: Sun, 29 Sep 2024 22:04:50 +1300
 Subject: drm: sun4i: de3: Implement AFBC support
 
 Buffers, compressed with AFBC, are supported by the DE3 and above, and
 are generally more efficient for memory transfers. Add support for them.
+
+Ce portage derive du patch 6.12 de Jernej Skrabec.
 
 Portage 7.3.6 du patch 6.12, aligne sur les trois points que la mesure du
 2026-12-02 a rendus necessaires (la version 2026 du meme travail, dans la
@@ -31,17 +33,22 @@ crop32[i].width`, coordonnees converties ecran -> source), alors que notre
 valeur historique est la fenetre de sortie. Les deux ne coincident qu'en
 1:1, ce qui explique que la mesure 4K du 2026-12-05 ne pouvait pas les
 distinguer ; le parametre permet de trancher sur banc sans reconstruire le
-noyau.
+noyau. La mesure du 2026-12-06 a montre qu'il ne suffit pas : le 1080p10
+AFBC mis a l'echelle reste vert avec ovl_src=1. Le patch 0002 en fait le
+defaut et expose les autres ecarts au BSP.
 
 Cote integration, le driver 7.3 a deplace la creation des plans dans
 sun50i_planes.c et porte la config par couche (`layer->cfg`) : les
 signatures suivent, le programme de registres est inchange.
 
 Le bloc FBD n'est plus reecrit a chaque image : seule l'adresse change. La
-configuration statique (FMT_SEQ, SIZE, BLK_SIZE, crops, FMT, couleurs, CTL) est
-mise en cache par couche et n'est reecrite que lorsqu'elle change. Mesure du
-2026-12-04 : image figee parfaitement propre, blocs de 16x16 en flux continu ;
-une ecriture qui tombe au milieu d'un balayage suffit a casser quelques blocs.
+configuration statique (FMT_SEQ, SIZE, BLK_SIZE, crops, FMT, couleurs,
+CTL) est mise en cache par couche et n'est reecrite que lorsqu'elle
+change. Mesure du 2026-12-04 : image figee parfaitement propre, blocs de
+16x16 en flux continu ; une ecriture qui tombe au milieu d'un balayage
+suffit a casser quelques blocs.
+
+Signed-off-by: zibao <zibaone@proton.me>
 
 ---
 diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
