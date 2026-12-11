@@ -1,0 +1,117 @@
+# Procédure de validation AFBC sur le banc H618
+
+État : procédure suivie au 2026-12-09 sur `root@192.168.1.28`
+(Orange Pi Zero 3, Kodi 21.3 GBM, noyau 7.3.6). Le kiosque de production
+`.27` ne doit pas être touché.
+
+## 1. Deux usages, deux niveaux de preuve
+
+**Replay diagnostique** : faire défiler des clips pour regarder l'image et
+voir rapidement le chemin choisi. Il peut mélanger plusieurs lectures dans le
+même boot et sert au debug. Il ne soutient ni une mesure de performance ni une
+affirmation « validé ».
+
+**Mesure validée** : un clip, un boot froid et une fenêtre de logs isolée pour
+ce clip. Le banc auto-lit le 4K50 Main10 au boot ; cette lecture constitue la
+mesure du boot. Tout chiffre fps/drops/offset qui n'aurait pas été isolé ainsi
+doit rester marqué « non mesuré ».
+
+## 2. Préparer la lecture
+
+- Kodi actif : `systemctl is-active kodi`.
+- Logs : `/var/lib/kodi/.kodi/userdata/advancedsettings.xml` avec
+  `<loglevel>1</loglevel>` pour voir les logs Kodi debug ; `AFBC requested`
+  n'est jamais une preuve.
+- Lecture : `/var/lib/kodi/play-report.sh <clip> [attente]` utilise
+  `Player.Open` en JSON-RPC sur `127.0.0.1:9090`.
+- Les clips courts peuvent finir avant `Player.GetProperties` : `speed=0`
+  n'est donc pas une preuve d'échec. Vérifier aussi `Player.GetActivePlayers`.
+- Ne pas figer l'ID du plan vidéo (35/41/45… changent au boot). Filtrer par
+  `format=`/`fourcc`/`Map`, jamais par un numéro relevé une fois.
+
+Pour une mesure à froid, noter l'heure de `Player.Open` et n'extraire que les
+lignes de cette fenêtre. `grep ... | tail -1` peut renvoyer le `Map` du clip
+précédent : c'est exactement ce qui est arrivé pour le VP9 lors du replay.
+
+## 3. Preuves à collecter par chemin
+
+### FFmpeg (CLI diagnostique)
+
+Binaire patché dans le store (chemin à identifier sur le banc, ne pas le
+figer dans un document) :
+
+```sh
+env -u V4L2_REQUEST_AFBC V4L2_REQUEST_AFBC_MODE=3840x2160 \
+  <ffmpeg> -loglevel debug -hwaccel drm -hwaccel_output_format drm_prime \
+  -i <clip> -frames:v 3 -f null - 2>&1 |
+  grep -Ei 'AFBC|pixelformat|capture|driver'
+```
+
+Attendu AFBC : `selecting AFBC capture format AS01`, puis
+`v4l2_request_init_context: pixelformat=AS01`.
+Attendu repli : warning `driver enumerates no AFBC...` ou `driver kept P010...`.
+
+Le 2026-12-09 avant K2b, la commande loguait :
+`capture P010 ... AFBC requested` puis `selecting AFBC capture format P010`.
+C'était la preuve directe du défaut de boucle, pas la preuve que le noyau
+n'exposait pas AS01.
+
+### Kodi (chemin réel)
+
+Extraire, dans la fenêtre du clip :
+
+```sh
+grep -Ei 'AFBC 1:1|stream size matches|Create format|findPlane|Map fourcc' \
+  /var/lib/kodi/.kodi/temp/kodi.log
+grep -Ei 'commit_failed|ERANGE|WARN_ON|set controls failed' \
+  /var/lib/kodi/.kodi/temp/kodi.log
+grep -oE 'format=[A-Za-z0-9]+' /sys/kernel/debug/dri/0/state | sort -u
+grep -E '^005000:' /sys/kernel/debug/regmap/1100000.planes-planes/registers
+```
+
+AFBC attendu :
+- `Create format=0x30315559 modifier=0x800000000000061 size=3840x2160 linear10=false` ;
+- `findPlane=true` ;
+- `Map fourcc=0x30315559 3840x2160 planes=1 modifier=0x800000000000061` ;
+- `format=YU10` dans le state et FBD `CTL=ff000015` observé en 1:1 ;
+- `commit_failed=0`, sans `ERANGE`/`WARN_ON`.
+
+Linéaire attendu : `P010 = 0x30313050` (10 bits hors 1:1),
+`NV12 = 0x3231564e` (8 bits), 2 plans dans `Map`.
+
+## 4. Résultats du replay 2026-12-09
+
+Après F `47857cd` (toplevel `rvy8ij1…`), lecture de chaque type :
+
+| Clip | Chemin observé |
+|---|---|
+| `720-h264-8.mp4` | NV12, 1280×720, 2 plans, modifier 0 |
+| `1080-h264-8.mp4` | NV12, 1920×1080, 2 plans, modifier 0 |
+| `1080-mandel10.mp4` | P010, 1920×1080, 2 plans, modifier 0 |
+| `4k30-mandel10.mp4` | YU10 AFBC, 3840×2160, 1 plan, modifier AFBC |
+| `4k50-8bit.mp4` | NV12, 3840×2160, 2 plans, modifier 0 |
+| `vp9-4k10.webm` | `set controls failed EINVAL`, repli (lane séparée) |
+| `4k50-main10.mkv` puis `4k50-main10-120s.mp4` | YU10 AFBC, `CTL=ff000015`, `commit_failed=0` |
+
+`4k50-main10-120s.mp4` : `speed=1`, `pct≈9 %` au moment de la lecture. Ce sont
+des mesures de chemin/format, pas une nouvelle mesure de fps. Les 62,2 img/s
+AFBC et 21,7 img/s P010 viennent de mesures antérieures.
+
+## 5. Contrôle visuel obligatoire
+
+Les preuves ioctl/Kodi/DRM ne suffisent pas à juger l'image : bruit dans une
+zone grise et éventuel décalage de 4 lignes restent à qualifier. Si un défaut
+visuel est signalé, appliquer [bruit-et-offset.md](bruit-et-offset.md) avant
+de modifier FBD/VSU.
+
+## 6. Arrêt propre
+
+`Player.Stop` exige `playerid` :
+
+```sh
+printf '%s' '{"jsonrpc":"2.0","id":1,"method":"Player.Stop","params":{"playerid":1}}' \
+  | timeout 5 nc 127.0.0.1 9090
+```
+
+Vérifier `Player.GetActivePlayers` vide. Ne pas rebooter pour arrêter une
+lecture : l'autoplay relancerait le 4K50 Main10.

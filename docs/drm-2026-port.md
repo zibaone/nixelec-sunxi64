@@ -506,3 +506,7 @@ format=0x30315559 modifier=0x800000000000061 linear10=false`, `findPlane=true`,
 vidéo fb actif, aucun `commit_failed`/`ERANGE`/`WARN_ON`. Contrôle visuel à
 faire : offset de 4 lignes (conformance window / Kodi 0007), propreté FBD et
 fps. VP9 reste une lane séparée.
+
+Documents détaillés associés : `docs/afbc/` (contrat Kodi↔FFmpeg, tests de
+sélection, procédure de validation, investigation bruit/offset et intégration
+CI/locks) ; état réel : bruit du rectangle gris signalé, non localisé.
