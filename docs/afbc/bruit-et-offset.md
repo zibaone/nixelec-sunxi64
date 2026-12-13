@@ -84,14 +84,27 @@ vérification géométrique avec la comparaison de bruit.
 
 ## 5. État des preuves déjà acquises
 
-- Une PNG extraite de `4k50-main10-120s.mp4` par décodage logiciel a été créée
-  sur le banc puis copiée localement (`frame-source.png`, scratch de session).
-  L'analyse visuelle de cette image a expiré : **aucune conclusion H1** ne doit
-  en être tirée.
-- Aucune comparaison A/P/S, aucun PSNR et aucune mesure de l'offset de 4 lignes
-  n'ont encore été exécutés.
-- Le verdict utilisateur « presque parfait, encore un peu de bruit » reste la
-  seule description disponible du défaut.
+- Une PNG extraite de `4k50-main10-120s.mp4` par **décodage logiciel** a été
+  créée sur le banc puis copiée localement (scratch de session :
+  `frame-source.png`, `frame-source-small.png`, `frame-grey-crop.png`).
+- L'analyse visuelle de la version réduite décrit une mire à bandes colorées,
+  avec un rectangle semi-transparent « gris » en bas à droite, et un **bruit
+  de tramage/damier structuré dans la moitié supérieure** des bandes ; la
+  moitié inférieure est lisse. Le crop 340×180 a donné
+  `YAVG=33742.3`, `YMIN=9844`, `YMAX=53915` sur l'échelle 16 bits, mais il
+  inclut des bandes colorées et une ligne diagonale : ce n'est **pas** une
+  mesure de la zone grise seule.
+- Conclusion intermédiaire : le motif granuleux est **déjà présent dans la
+  frame décodée en logiciel**. Cela renforce H1 (contenu source / tramage
+  volontaire) et rend moins probable une création de bruit par AFBC. Ce n'est
+  pas une preuve : il reste à vérifier que AFBC n'ajoute pas un delta par
+  rapport à P010 sur la même frame.
+- Le banc `.28` a été éteint à la demande de l'utilisateur le 2026-12-09 :
+  `ping` et `ssh` donnent `No route to host`. Les trois décodages A/P/S n'ont
+  donc **pas** été exécutés ; aucun classement H2/H3/H4 n'est possible.
+- Aucune mesure de l'offset de 4 lignes n'a été faite. Le verdict utilisateur
+  « presque parfait, encore un peu de bruit » reste la description visuelle
+  de référence.
 
 ## 6. Suite
 
@@ -99,3 +112,28 @@ vérification géométrique avec la comparaison de bruit.
 2. Vérifier séparément le compose/crop de 4 lignes.
 3. Seulement ensuite décider : correctif FFmpeg/Kodi côté recadrage, correctif
    noyau E de reconstruction, ou réglage d'affichage mesuré.
+
+## 7. Commandes prêtes pour le retour du banc
+
+Le binaire K2b a déjà été copié sur `.28` :
+`/nix/store/jjbqz0kipv39inassmvimhlpix7jmj70-ffmpeg-6.1.6-bin/bin/ffmpeg`.
+Décoder **la même première frame** (pas de `-ss`, pas de seek) dans les trois
+chemins, puis comparer les fichiers raw P010 :
+
+```sh
+FF=/nix/store/jjbqz0kipv39inassmvimhlpix7jmj70-ffmpeg-6.1.6-bin/bin/ffmpeg
+C=/var/lib/kodi/4k50-main10-120s.mp4
+$FF -loglevel error -i "$C" -frames:v 1 -pix_fmt p010le -f rawvideo -y /tmp/frame-sw.raw
+env -u V4L2_REQUEST_AFBC -u V4L2_REQUEST_AFBC_MODE $FF -loglevel info \
+  -hwaccel drm -hwaccel_output_format p010le -i "$C" -frames:v 1 \
+  -pix_fmt p010le -f rawvideo -y /tmp/frame-p010.raw
+env -u V4L2_REQUEST_AFBC V4L2_REQUEST_AFBC_MODE=3840x2160 $FF -loglevel info \
+  -hwaccel drm -hwaccel_output_format p010le -i "$C" -frames:v 1 \
+  -pix_fmt p010le -f rawvideo -y /tmp/frame-afbc.raw
+sha256sum /tmp/frame-{sw,p010,afbc}.raw
+```
+
+Vérifier dans les logs que P logue bien P010 (`selecting capture format P010`)
+et A logue bien AS01 (`selecting AFBC capture format AS01`, `pixelformat=AS01`).
+Si `-hwaccel_output_format p010le` n'est pas accepté par ce build, utiliser
+`drm_prime` puis `-pix_fmt p010le` en sortie et vérifier le fourcc rendu.
