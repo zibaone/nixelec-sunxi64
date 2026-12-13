@@ -1,7 +1,8 @@
 # Tests de la sélection AFBC sans matériel
 
-État : **implémenté le 2026-12-09** (commit userspace `4c41c97`) et vert en
-local sur x86_64. CI aarch64 : run `49158658693` lancé après le commit.
+État : **implémenté le 2026-12-09** (commit userspace `4c41c97`) et validé en
+local sur x86_64. CI aarch64 `49158658693` : **verte** (`gate-x86_64` et
+`build-aarch64`).
 
 ## 1. Objectif de couverture
 
