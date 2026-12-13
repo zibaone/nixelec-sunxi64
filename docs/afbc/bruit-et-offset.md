@@ -150,3 +150,20 @@ Vérifier dans les logs que P logue bien P010 (`selecting capture format P010`)
 et A logue bien AS01 (`selecting AFBC capture format AS01`, `pixelformat=AS01`).
 Si `-hwaccel_output_format p010le` n'est pas accepté par ce build, utiliser
 `drm_prime` puis `-pix_fmt p010le` en sortie et vérifier le fourcc rendu.
+
+## 8. P1b — comparaison 8 bits / 10 bits (2026-12-13)
+
+Première frame extraite en décodage logiciel de `4k50-8bit.mp4` (NV12) et de
+`4k50-main10-120s.mp4` (AFBC), réduite à 960×540 et analysée visuellement :
+les deux mires contiennent le même rectangle gris semi-transparent en bas à
+droite, avec un **tramage/damier régulier dans sa moitié supérieure** et une
+moitié inférieure lisse. Ce motif est donc **volontaire dans la source** pour
+comparer transparence tramée (8 bits) et lisse (10 bits).
+
+Verdict P1 : le « bruit dans le rectangle gris » signalé par l'utilisateur est
+le motif de la mire, pas un artefact AFBC. H1 est confirmé ; aucun correctif
+FBD/VSU ni changement de reconstruction n'est justifié.
+
+Offset de 4 lignes : les `Map` successifs loguent `crop=0+0` et aucun décalage
+n'a pu être mesuré avec un repère horizontal dédié. Ce point reste non mesuré,
+pas un défaut constaté.

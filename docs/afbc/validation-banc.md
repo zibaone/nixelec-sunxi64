@@ -115,3 +115,26 @@ printf '%s' '{"jsonrpc":"2.0","id":1,"method":"Player.Stop","params":{"playerid"
 
 Vérifier `Player.GetActivePlayers` vide. Ne pas rebooter pour arrêter une
 lecture : l'autoplay relancerait le 4K50 Main10.
+
+## 7. P2 — débit de décodage 4K50 Main10 (2026-12-13)
+
+Protocole CLI reproductible, **pas** une mesure de rendu Kodi : binaire K2b
+`8034dwn7…`, clip `4k50-main10.mkv` (8 s, 400 images), 3 passes par mode,
+`-hwaccel drm -hwaccel_output_format drm_prime -f null`, compteur d'IRQ
+`1c0e000.video-codec` relevé avant/après chaque passe.
+
+| mode | fourcc négocié | passes | fps FFmpeg | IRQ/passe |
+|---|---|---|---|---|
+| P010 linéaire | `P010`, `sizeimage=42118176` | 3 | 54 / 54 / 54 | +400 |
+| AFBC | `AS01`, `sizeimage=17234976` | 3 | 77 / 77 / 77 | +400 |
+
+Négociation vérifiée en `-loglevel debug` :
+`AFBC off` pour P010 ; `selecting AFBC capture format AS01` pour AFBC.
+400 IRQ pour 400 images dans les deux modes : le débit mesuré correspond bien
+à 400 décodages réels. Les chiffres historiques (20,5 / 62,2 img/s) venaient
+d'un autre empilement noyau/userspace ; ils ne doivent pas être mélangés avec
+cette mesure.
+
+Aucune mesure de fluidité Kodi n'est jointe à ce tableau : elle exigerait une
+lecture isolée à froid et des compteurs de frames côté lecteur, pas un bench
+CLI.
