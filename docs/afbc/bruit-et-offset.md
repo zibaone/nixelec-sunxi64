@@ -99,9 +99,22 @@ vérification géométrique avec la comparaison de bruit.
   volontaire) et rend moins probable une création de bruit par AFBC. Ce n'est
   pas une preuve : il reste à vérifier que AFBC n'ajoute pas un delta par
   rapport à P010 sur la même frame.
-- Le banc `.28` a été éteint à la demande de l'utilisateur le 2026-12-09 :
-  `ping` et `ssh` donnent `No route to host`. Les trois décodages A/P/S n'ont
-  donc **pas** été exécutés ; aucun classement H2/H3/H4 n'est possible.
+- Comparaison exécutée au retour du banc (2026-12-09, `.28` toplevel
+  `rvy8ij1…`) avec le binaire K2b
+  `/nix/store/8034dwn7da2kfi9h2vrx14m1qmwp9b4f-ffmpeg-6.1.6-bin/bin/ffmpeg` :
+  - S (logiciel) et P (P010 matériel, log `AFBC off`) sont **byte-identiques**
+    sur la première frame : `sha256=8d572b36…`, 24 883 200 octets chacun ;
+  - A (log `selecting AFBC capture format AS01`, `pixelformat=AS01`,
+    `sizeimage=17234976`) ne peut pas être exporté en P010 logiciel :
+    `Failed to transfer data to output frame: -22` (`sw_format = NONE` pour
+    AS01). Le fichier raw AFBC reste vide ; la comparaison pixels A/P n'est
+    donc **pas réalisable** par cette voie.
+- Verdict P1 : H1 est favori (mire avec tramage/damier déjà dans le fichier),
+  H2/H3/H4 restent non prouvés faute de chemin de lecture des pixels AFBC.
+  Ne pas en déduire un défaut noyau : aucun correctif FBD/VSU/reconstruction
+  n'est justifié par ces mesures.
+- Le banc `.28` a d'abord été éteint à la demande de l'utilisateur (`No route
+  to host`), puis rallumé ; la comparaison a alors été exécutée (voir ci-dessus).
 - Aucune mesure de l'offset de 4 lignes n'a été faite. Le verdict utilisateur
   « presque parfait, encore un peu de bruit » reste la description visuelle
   de référence.
@@ -113,15 +126,15 @@ vérification géométrique avec la comparaison de bruit.
 3. Seulement ensuite décider : correctif FFmpeg/Kodi côté recadrage, correctif
    noyau E de reconstruction, ou réglage d'affichage mesuré.
 
-## 7. Commandes prêtes pour le retour du banc
+## 7. Commandes utilisées au retour du banc
 
-Le binaire K2b a déjà été copié sur `.28` :
-`/nix/store/jjbqz0kipv39inassmvimhlpix7jmj70-ffmpeg-6.1.6-bin/bin/ffmpeg`.
-Décoder **la même première frame** (pas de `-ss`, pas de seek) dans les trois
-chemins, puis comparer les fichiers raw P010 :
+Binaire K2b copié sur `.28` :
+`/nix/store/8034dwn7da2kfi9h2vrx14m1qmwp9b4f-ffmpeg-6.1.6-bin/bin/ffmpeg`.
+Décodage de **la même première frame** (pas de `-ss`, pas de seek) dans les
+trois chemins, puis comparaison des fichiers raw P010 :
 
 ```sh
-FF=/nix/store/jjbqz0kipv39inassmvimhlpix7jmj70-ffmpeg-6.1.6-bin/bin/ffmpeg
+FF=/nix/store/8034dwn7da2kfi9h2vrx14m1qmwp9b4f-ffmpeg-6.1.6-bin/bin/ffmpeg
 C=/var/lib/kodi/4k50-main10-120s.mp4
 $FF -loglevel error -i "$C" -frames:v 1 -pix_fmt p010le -f rawvideo -y /tmp/frame-sw.raw
 env -u V4L2_REQUEST_AFBC -u V4L2_REQUEST_AFBC_MODE $FF -loglevel info \

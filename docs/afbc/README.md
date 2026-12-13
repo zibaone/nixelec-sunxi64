@@ -30,7 +30,7 @@ Documents de travail pour la lecture 10 bits AFBC sur H618 (Kodi GBM, FFmpeg
 | K2b — boucle d'énumération limitée à `.afbc` | `2ba0e71`, CI `48349544177` | vert, corrige le P010 rémanent |
 | Branche F / toplevel | `47857cd`, `rvy8ij1…` | déployé sur `.28` |
 | 4K50 HEVC Main10 AFBC 1:1 | `Create 0x30315559`, `findPlane=true` | validé en logs/plans |
-| Bruit dans le rectangle gris | constat visuel utilisateur | **non localisé** |
+| Bruit dans le rectangle gris | constat visuel utilisateur ; tramage déjà dans la source, H1 favori |
 | VP9 4K10 | `set controls failed EINVAL` | non corrigé, lane séparée |
 
 ## Règles de preuve
