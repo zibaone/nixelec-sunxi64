@@ -28,7 +28,7 @@
     # La branche est celle du backport AFBC ; son nixpkgs est déjà notre pin,
     # donc le Kodi construit ici est exactement celui du cache.
     v4l2request = {
-      url = "github:zibaone/nix-v4l2-request/2ba0e711ddb60f9a76463d0955ee4aa16a61a677";
+      url = "github:zibaone/nix-v4l2-request/4c41c97c2107fee325bca5f673e90aa19ef1b825";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
