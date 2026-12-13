@@ -1,8 +1,7 @@
 # Tests de la sélection AFBC sans matériel
 
-État : **spécification à implémenter**. Les checks actuels compilent et testent
-le transport `afbc_mode`, mais ne couvrent pas la boucle d'énumération des
-formats. Le bug P010 avant AS01 (corrigé par `2ba0e71`) démontre ce manque.
+État : **implémenté le 2026-12-09** (commit userspace `4c41c97`) et vert en
+local sur x86_64. CI aarch64 : run `49158658693` lancé après le commit.
 
 ## 1. Objectif de couverture
 
@@ -105,3 +104,22 @@ un simple grep du log, qui ne prouverait pas le comportement.
 
 Ces validations restent sur le banc `.28`, selon [validation-banc.md](validation-banc.md).
 Ne pas annoncer « AFBC validé » sur la seule base des checks x86/aarch64.
+
+## 7. Implémentation livrée
+
+- `pkgs/ffmpeg-v4l2request/patches/0006-v4l2-request-afbc-select-helper.patch`
+  ajoute `libavcodec/v4l2_request_afbc.h` (déclaration typée de la table de
+  capture, `v4l2_request_afbc_display_match()`, `v4l2_request_afbc_select()`),
+  l'enregistre dans `libavcodec/Makefile` `HEADERS`, et remplace la boucle
+  d'énumération de `v4l2_request.c` par un appel au helper. Le nom de type
+  `struct v4l2_request_capture_pixelformat` remplace la structure anonyme, sans
+  duplication de la table.
+- `pkgs/ffmpeg-v4l2request/test-afbc-selection.c` inclut **le même header** et
+  exécute la matrice ci-dessus. Check Nix : `checks.<system>.afbc-selection`.
+- `nix build .#checks.x86_64-linux.afbc-selection` : **vert**, sortie :
+  `P010 before AS01 -> AS01`, `AS01 before P010 -> AS01`, `P010 only ->
+  linear`, `AS12 only on 10 bits -> linear`, `NV12 only -> linear`, `no format
+  -> linear`, `display == mode -> 1`, `coded padding ignored -> 1`,
+  `different mode -> 0`, `no mode -> 0`.
+- Checks `hwconfig`, `afbc-fourcc`, `afbc-hwdevice-opt` et `formatting` : verts.
+  Le test Kodi complet reste à la CI aarch64 `49158658693`.
