@@ -106,3 +106,20 @@ traiter en lane/commit dédié, avec une mesure de playback réelle.
 - [ ] bruit et offset localisés, non « corrigés » par essai de knobs ;
 - [ ] docs de la série E et résultats mis à jour avec commit explicite ;
 - [ ] VP9 laissé explicitement hors verdict si non corrigé.
+
+## 7. Cas réel : P0 (2026-12-13)
+
+P0 (`4c41c97`, CI `49158658693` verte) n'étant **pas temporaire**, la branche F
+a été bumpée plutôt que déployée avec `--override-input` :
+`spike/h618-4k-all` commit `5d21627`, lock `v4l2request` = `4c41c97…`, toplevel
+`f7zzsn3m…`.
+
+Vérification après reboot de `.28` :
+- `Create format=0x30315559 modifier=0x800000000000061 linear10=false`,
+  `findPlane=true`, `Map fourcc=0x30315559 … planes=1 modifier=0x800000000000061` ;
+- lecture `4k50-main10-120s.mp4` : `speed=1`, `fb=format=RGB format=YU10`,
+  `CTL=ff000015`, `commit_failed=0` ;
+- lecture arrêtée proprement avec `Player.Stop`, `Player.GetActivePlayers` vide.
+
+Le refactor P0 est donc sans changement de comportement observable sur le
+chemin AFBC 1:1.

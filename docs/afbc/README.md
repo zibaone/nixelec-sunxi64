@@ -28,7 +28,8 @@ Documents de travail pour la lecture 10 bits AFBC sur H618 (Kodi GBM, FFmpeg
 | Noyau E (58 patches PR Armbian #11321) | `36f45db`, CI `48319247654` | compilé, cache poussé, AS01 exposé |
 | K2 — taille affichée, veto, vérif `S_FMT` | `6474daf`, CI `48324368001` | vert, insuffisant seul |
 | K2b — boucle d'énumération limitée à `.afbc` | `2ba0e71`, CI `48349544177` | vert, corrige le P010 rémanent |
-| Branche F / toplevel | `47857cd`, `rvy8ij1…` | déployé sur `.28` |
+| P0 — sélection AFBC testable | `4c41c97`, CI `49158658693` | vert x86/aarch64, bumpé puis déployé |
+| Branche F / toplevel | `5d21627`, `f7zzsn3m…` | déployé sur `.28`, AFBC 1:1 conservé |
 | 4K50 HEVC Main10 AFBC 1:1 | `Create 0x30315559`, `findPlane=true` | validé en logs/plans |
 | Bruit dans le rectangle gris | constat visuel utilisateur ; tramage déjà dans la source, H1 favori |
 | VP9 4K10 | `set controls failed EINVAL` | non corrigé, lane séparée |
