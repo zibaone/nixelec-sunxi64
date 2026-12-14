@@ -267,3 +267,47 @@ exactement le plafond observé. Le décodage suit à 30 fps, la présentation à
 
 À valider par patch userspace + CI + mesure isolée avant toute conclusion de
 fluidité 50 fps.
+
+## 11. Correctif 0015 et activation Yatse (2026-12-14)
+
+### Correctif
+
+`fe874f0` (`0015-drmprime-ne-pas-epingle-le-buffer.patch`) : `CRendererDRMPRIME::NeedBuffer()`
+renvoie désormais `false`. Le patch `0011` attend toujours la fence de flip
+dans `VideoLayerBridgeDRMPRIME::Acquire()` avant de restituer le tampon, donc
+la durée de vie reste sûre ; le renderer ne prive plus le pool de 6 d'un slot.
+
+CI Kodi `49244932378` verte (gate x86 + aarch64 natif). Bump F `0f17d9b`,
+toplevel final `f6phx8pymb5bcj9m43sz0qs4lrlck060…` déployé sur `.28`.
+
+Mesure après reboot, 10 s de `4k50-main10-120s.mp4`, strace attaché au seul
+thread principal de `kodi.bin` (pour ne pas perturber tous les threads) :
+
+- `OutputPicture - timeout waiting for buffer` : **0 pendant la lecture**
+  (2 au total dans le journal, tous deux au `Player.Stop`) ;
+- commits `DRM_IOCTL_MODE_ATOMIC` : **29,5 / s** (avant : 15 / s) ;
+- IRQ `video-codec` : **34,8 / s** (avant : 30 / s) ;
+- `speed=1`, aucun `commit failed`, `EBUSY` ou `flip fence not signalled`.
+
+Le plafond de 50 ms n'est plus le facteur limitant. Le reste est borné par le
+décodeur (~35 img/s dans Kodi contre 77 img/s en CLI nu) ; ne pas en conclure
+une lecture 50 fps complète.
+
+### Yatse
+
+Le banc n'était pas découvrable : `services.avahi.enable` était absent, le nom
+annoncé restait `Kodi`, le port 9090 n'était pas ouvert, et ce Kodi n'est pas
+compilé avec `HAS_ZEROCONF` (aucune bibliothèque avahi dans la closure). Le
+module `bench-kodi.nix` ajoute maintenant :
+
+- `avahi-daemon`, `publish.enable` et `publish.userServices` ;
+- firewall TCP 8080 + 9090, UDP 5353 + 9777 ;
+- `services.devicename = zero3-banc` ;
+- deux unités `avahi-publish-service` qui annoncent `_xbmc-jsonrpc._tcp` (9090)
+  et `_xbmc-jsonrpc-h._tcp` (8080) avec l'UUID lu dans `guisettings.xml`.
+
+Vérifié après reboot : `avahi-browse -rt _xbmc-jsonrpc._tcp` donne
+`zero3-banc jsonrpc-tcp`, `nixelec-zero3.local`, `192.168.1.28:9090` ;
+`_xbmc-jsonrpc-h._tcp` donne le port 8080 ; `curl -u kodi:bench` sur
+`http://192.168.1.28:8080/jsonrpc` répond `pong`. Les quatre unités
+(avahi, deux publish, kodi) sont actives.
