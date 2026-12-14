@@ -543,3 +543,15 @@ Provision `--dry-run` refuse tant que l'image antérieure à M2 est en place :
 le deploiement du toplevel est préalable. Le build local est lancé (les
 dérivations noyau/Kodi ne sont pas toutes au cache) ; aucun deploy effectué
 à ce stade.
+
+### 22.1 Échec de build puis correctif
+
+Le premier build a échoué sur le noyau : `nixelec` appliquait son
+`0001-net-phy-add-ac300-ephy.patch` alors que nixbian `spike/h618-7.3-4k`
+contient déjà `drv-net-phy-ac300-phy-add.patch` (`ac300-phy.c` existe déjà,
+Makefile inversé). Le profil `spike` de nixelec applique
+`boardPatches ++ spikePatches` (série média h616-vdec) sans les patches
+vendor 7.0 dupliqués : `parts/hosts.nix` force donc
+`kernel-sunxi64-spike` pour `orangepizero3-edge-kodi`, avec `cma=512M`
+(comme le banc). Commit `216a339`. La dérivation ne contient plus qu'un
+`drv-net-phy-ac300-phy-add.patch` et le DTS AC300 ; rebuild lancé.
