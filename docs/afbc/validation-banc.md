@@ -183,3 +183,39 @@ format=YU10`, `CTL=ff000015`, `commit_failed=0`, zéro `set controls failed`.
 Régression 4K50 Main10 (`4k50-main10-120s.mp4`) : `speed=1`, `fb=YU10`,
 `CTL=ff000015`, zéro erreur de commit. Lecture arrêtée, aucun player actif,
 Kodi actif.
+
+## 9. P4a — fluidité Kodi et offset (2026-12-14)
+
+### Offset de 4 lignes — non mesurable par capture Kodi
+
+Une mire à repères aurait permis de mesurer le décalage, mais la capture
+d'écran Kodi (`Input.ExecuteAction` action `screenshot`, après activation de
+`debug.screenshotpath` dans `guisettings.xml`) ne contient que le plan
+graphique : écran noir + spinner, jamais le plan vidéo DRMPRIME. La capture
+fait 7680×4320 et n'affiche ni la mire ni le rectangle gris. La config a été
+restaurée (`advancedsettings.xml` supprimé, `guisettings.xml` revenu à la
+sauvegarde) et Kodi redémarré.
+
+Ce qui reste vérifiable : le noyau E publie `top=4` dans le rectangle
+`COMPOSE` (patch `report-the-H-265-AFBC-picture-offset...`), tandis que Kodi
+logue `Map … crop=0+0`. Le décalage visuel reste donc **non mesuré**, pas un
+défaut constaté.
+
+### Fluidité — mesures Kodi à froid
+
+Méthode : après reboot, un seul clip mesuré par boot, ouverture par JSON-RPC
+direct, fenêtre stable de 10 s après 2 s de mise en route. Deux compteurs
+indépendants : IRQ `1c0e000.video-codec` (un IRQ par image décodée, validé à
+400 IRQ / 400 images en CLI) et lignes `CVideoLayerBridgeDRMPRIME::Map
+fourcc=…` du log (une ligne par image présentée sur le plan DRM).
+
+| clip | contenu | décodage (IRQ) | présentation DRM (Map) |
+|---|---|---|---|
+| `4k50-main10-120s.mp4` | 3840×2160 HEVC Main10 50 fps | **30,0 fps** | **15,0 fps** (`YU10` / AS01) |
+| `1080-mandel8.mp4` | 1920×1080 HEVC 8 bits 30 fps | **30,0 fps** | plan GLES, pas de Map DRMPRIME |
+
+Le chemin Kodi 4K50 Main10 AFBC **ne tient donc pas 50 fps** : le décodeur
+tourne à 30 fps et le plan DRM à 15 fps, avec `speed=1` (le temps avance, les
+images sont perdues). Le chiffre CLI de 77 img/s (§7) est un débit de
+décodage pur, pas une fluidité de lecture. Le 1080p 8 bits, lui, est au fps
+du contenu. Aucune erreur `commit_failed`/ERANGE dans ces mesures.
