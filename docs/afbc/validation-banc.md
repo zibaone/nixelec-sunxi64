@@ -462,3 +462,23 @@ P010 linéaire au-delà de 2560 px de large à cause du scaler VI instable.
 Aucune preuve ici pour activer FBD/VSU.
 
 Le banc affiche `4k8bit.mkv` en boucle en 1080p60 pour contrôle visuel.
+
+## 19. Préparation flotte (2026-12-14)
+
+« Soak » = laisser le banc tourner en continu (>= 24 h) avec lecture en boucle,
+puis vérifier au réveil `speed`, timeouts, `ERANGE`/`commit_failed`, compteurs
+d'interruptions et état des services : les fenêtres de 10–20 s ne révèlent ni
+fuite de buffers, ni dérive thermique, ni désynchronisation après beaucoup de
+boucles. Ce test n'a pas encore été fait.
+
+Le mode vidéo automatique est restauré sur le banc :
+`videoscreen.resolution=16` / `screenmode=DESKTOP`, CRTC négocié
+3840×2160@30 (`preferred` EDID), `videoplayer.adjustrefreshrate=0`.
+Le mode 1080p60 forcé pour le downscale a été retiré.
+
+`HavenOS` reste sale dans son arbre principal (54 commits locaux devant
+`origin/main`, plus deux docs et `secrets/xtream-credentials.age` modifiés et
+un spec non suivi). Aucun de ces fichiers n'a été touché. Une branche propre
+`wip/h618-afbc-fleet-2026-12-14` a été créée depuis `HEAD` dans
+`~/src/worktrees/h618-4k-20261129/havenos-fleet` ; `just gate` y est vert
+(10/10 toplevels, 11/11 firewalls). Aucun bump ni déploiement de flotte.
