@@ -519,3 +519,27 @@ vieux toplevel est donc objectivement moins bon, indépendamment des flashs.
 Aucune capture du plan AFBC n'étant possible sans écran/caméra externe, le
 verdict visuel sur les flashs reste à l'utilisateur quand il revient devant
 la TV. Le banc est laissé sur le candidat, clip en boucle, soak actif.
+
+## 22. Alignement du zero3 sur les addons de flotte (en cours, 2026-12-14)
+
+Le banc `.28` était encore sur `bench-kodi.nix` : 11 addons par défaut, aucun
+`plugin.video.*`, `/run/havenos` vide, seulement `bench-kodi-settings.service`.
+Décision de l'utilisateur : déployer les mêmes addons/configs que les autres
+kiosques avec le compte Xtream partagé, sachant qu'il ne sera pas utilisé en
+même temps qu'une autre box.
+
+Branche propre `wip/h618-afbc-fleet-2026-12-14` dans HavenOS :
+- pins candidats : nixbian `1f3dcbd`, nixelec `36f45db` (série PR #11321),
+  v4l2request `52e3888` ; `nixelec.inputs.v4l2request.follows = v4l2request`
+  restauré pour parité de cache ;
+- clé hôte du banc ajoutée à `kodi_recipients` et secrets re-chiffrés
+  (`10cfc94`), puis bump des pins (`2c073bb`) ;
+- déchiffrement vérifié : `kodi-webserver-password` et `xtream-credentials`
+  donnent le même SHA256 via la clé admin et via la clé hôte du banc ;
+- `just gate` vert, toplevel évalué
+  `xv3hq8z0c19n5c7s2rbqqj5hlz9rlcpz-…`.
+
+Provision `--dry-run` refuse tant que l'image antérieure à M2 est en place :
+le deploiement du toplevel est préalable. Le build local est lancé (les
+dérivations noyau/Kodi ne sont pas toutes au cache) ; aucun deploy effectué
+à ce stade.
