@@ -28,11 +28,11 @@
     # La branche est celle du backport AFBC ; son nixpkgs est déjà notre pin,
     # donc le Kodi construit ici est exactement celui du cache.
     v4l2request = {
-      # P3 (VP9 4K10) : 0007 sonde avec un descriptif 10 bits neutre, sinon
-      # cedrus latche 8 bits au probe et refuse la premiere frame 10 bits.
-      # Bump permanent (CI 49183830487) ; variante locale 4f2fksl… deja
-      # mesuree sur le banc en CLI (50 images, 0 set controls failed).
-      url = "github:zibaone/nix-v4l2-request/1e93c47";
+      # 0015 : ne plus epinger le buffer DRMPRIME affiche. Sinon
+      # CRendererDRMPRIME::NeedBuffer garde un slot du pool de 6 et
+      # OutputPicture paie un timeout de 50 ms par image (~15 fps mesure).
+      # Bump permanent, CI 49244932378 verte.
+      url = "github:zibaone/nix-v4l2-request/fe874f00abed099a64bd6d55b5d74a61e32542cd";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

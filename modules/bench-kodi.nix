@@ -162,6 +162,8 @@ in
     # par défaut « Kodi » est identique sur toutes les cartes, donc on donne
     # un nom distinct au banc. mDNS sort en UDP/5353.
     services.avahi.enable = true;
+    services.avahi.publish.enable = true;
+    services.avahi.publish.userServices = true;
     networking.firewall.allowedTCPPorts = [
       8080
       9090
