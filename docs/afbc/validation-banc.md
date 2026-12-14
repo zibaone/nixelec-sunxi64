@@ -482,3 +482,23 @@ un spec non suivi). Aucun de ces fichiers n'a été touché. Une branche propre
 `wip/h618-afbc-fleet-2026-12-14` a été créée depuis `HEAD` dans
 `~/src/worktrees/h618-4k-20261129/havenos-fleet` ; `just gate` y est vert
 (10/10 toplevels, 11/11 firewalls). Aucun bump ni déploiement de flotte.
+
+## 20. Soak multi-unités et santé Loomhaven (2026-12-14)
+
+Soak démarré sur `.28` : unité systemd `h618-soak`, échantillon toutes les 60 s
+dans `/var/lib/kodi/soak.log` (Kodi, player, `speed`, `fb`, `CTL`, IRQ, RSS,
+timeouts cumulés, erreurs DRM). Premier échantillon : `speed=1`, `fb=YU10`,
+`CTL=ff000015`, `errors=0`. Arrêt : `systemctl stop h618-soak`.
+
+Cibles supplémentaires joignables ce jour :
+- `.23` `h96-max-h618-edge-kodi-2` : up, noyau 7.3.6, Kodi 21.3, cedrus
+  enregistré, mais Kodi inactif et toplevel **différent** du candidat `.28` ;
+  le soak n'y testera le patchset AFBC qu'après un déploiement canari.
+- `.55` `transpeed-8k618-t-edge-kodi` : up, noyau **7.0.14**, Kodi 21.3,
+  cedrus enregistré, écran différent. Utile comme témoin d'un autre
+  affichage, pas comme preuve de la pile 7.3.6.
+
+Décision d'architecture : orchestration et health gate basés sur Loomhaven
+(identité de nœud, état maillage, événements) plutôt qu'un protocole parallèle.
+`havenos switch` reste une spec (`docs/specs/havenos-deploy.md`), pas une
+commande ; `havenos deploy` reste par hôte.
