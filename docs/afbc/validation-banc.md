@@ -555,3 +555,24 @@ vendor 7.0 dupliqués : `parts/hosts.nix` force donc
 `kernel-sunxi64-spike` pour `orangepizero3-edge-kodi`, avec `cma=512M`
 (comme le banc). Commit `216a339`. La dérivation ne contient plus qu'un
 `drv-net-phy-ac300-phy-add.patch` et le DTS AC300 ; rebuild lancé.
+
+## 23. Alignement zero3 terminé (2026-12-14)
+
+Redémarrage effectué après accord. `.28` tourne
+`ljl3c0jb…`, noyau `b8dmfwy…` (le même que précédemment, profil
+`media-afbc`, donc AFBC conservé), `uname -r=7.3.6`, `systemctl --failed=0`.
+`havenos-secrets`, `kodi-settings`, `kodi-addons` et `kodi-gbm` sont actifs.
+
+`havenos provision --host root@192.168.1.28 --age-identity
+~/.config/age/keys.txt --restart-kodi no` a poussé `xtream-credentials`
+(compte partagé, accordé) et confirmé les trois secrets dans `/run/havenos`
+avec les SHA256 attendus. Kodi JSON-RPC `Addons.GetAddons` : 52 addons,
+dont `plugin.video.xtream`, `orange.tv`, `pluto.tv`, `rakuten.tv`,
+`samsung.tvplus`, `sendtokodi`, `vstream`, `pvr.iptvsimple`,
+`inputstream.*`, `script.module.tv_common` et `service.iptv.manager`. Les
+répertoires `addon_data` correspondants existent, y compris
+`plugin.video.xtream/settings.xml`.
+
+Les anciennes mires du banc étaient dans l'ancien chemin non-persist, masqué
+par le bind `/persist/var/lib/kodi` de la config de flotte. À régénérer si
+une nouvelle mesure vidéo est nécessaire.
