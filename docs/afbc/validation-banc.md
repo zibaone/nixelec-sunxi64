@@ -421,3 +421,24 @@ position fixe. Ce qui change en cours de lecture, c'est la fine ligne
 diagonale animée par la mire (présente dans la source à `t=1 s` et `t=4 s`).
 Verdict : motif de test, pas artefact AFBC ni course de buffer. Aucun correctif
 noyau/userspace supplémentaire n'est justifié par cette observation.
+
+## 17. Upscale 1080p → 4K (2026-12-14)
+
+Trois clips 1920×1080 lus avec le CRTC à 3840×2160, fenêtre stable de 10 s,
+repeat=one, toplevel `6yvccjn…` :
+
+| clip | contenu | format plan DRM | IRQ mesuré | anomalies |
+|---|---|---|---|---|
+| `1080-mandel10.mp4` | HEVC Main10 30 fps | `P010`, 2 plans, modifier=0 | 29,7 /s | aucune |
+| `1080-mandel8.mp4` | HEVC 8 bits 30 fps | `NV12`, 2 plans, modifier=0 | 29,6 /s | aucune |
+| `1080p10bit.mkv` | HEVC Main10 25 fps | `P010`, 2 plans, modifier=0 | 24,4 /s | aucune |
+
+`speed=1`, zéro `ERANGE`, `commit failed`, `set controls failed`,
+`flip fence not signalled`. Un seul `OutputPicture - timeout waiting for
+buffer` par clip, toujours au `Player.Stop`, pas pendant la lecture.
+
+Comme prévu par la règle 1:1 de `0013`, l'AFBC n'est jamais choisi en upscale :
+le flux 1080p n'a pas la taille du mode CRTC, donc FFmpeg reste sur le chemin
+linéaire P010/NV12 et le registre FBD reste à `CTL=00000000`. Le banc affiche
+`1080-mandel10.mp4` en boucle pour contrôle visuel. Le downscale 4K → 1080p
+reste à tester : il exige de passer le CRTC en 1080p60.
