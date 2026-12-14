@@ -30,9 +30,9 @@ Documents de travail pour la lecture 10 bits AFBC sur H618 (Kodi GBM, FFmpeg
 | K2b — boucle d'énumération limitée à `.afbc` | `2ba0e71`, CI `48349544177` | vert, corrige le P010 rémanent |
 | P0 — sélection AFBC testable | `4c41c97`, CI `49158658693` | vert x86/aarch64, bumpé puis déployé |
 | P3 — sonde VP9 10 bits (`0007`) | `1e93c47`, CI `49183830487` | vert, VP9 4K10 DRMPRIME/AFBC validé sur `.28` |
-| Branche F / toplevel | `005636a`, `zwy47mmx…` | déployé sur `.28`, AFBC 1:1 conservé |
+| Branche F / toplevel | `0f17d9b`, `f6phx8py…` | déployé sur `.28`, AFBC 1:1 conservé, Yatse actif |
 | 4K50 HEVC Main10 AFBC 1:1 | `Create 0x30315559`, `findPlane=true` | validé en logs/plans |
-| Fluidité Kodi 4K50 Main10 | 50 fps contenu | **30 fps décodage / 15 fps présentation** (IRQ + Map), `speed=1` |
+| Fluidité Kodi 4K50 Main10 | 50 fps contenu | après 0015 : 29,5 commits/s, 34,8 fps décodage, 0 timeout (avant 15 / 30 / 150 timeouts) |
 | Fluidité Kodi 1080p 8 bits | 30 fps contenu | 30 fps décodage, rendu GLES |
 | Bruit dans le rectangle gris | tramage identique dans les sources 8 et 10 bits | H1 confirmé, motif de mire |
 | VP9 4K10 | `0007` + noyau E | corrigé : DRMPRIME/AFBC, `speed=1`, `CTL=ff000015` |
