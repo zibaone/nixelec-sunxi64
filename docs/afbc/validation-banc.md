@@ -576,3 +576,20 @@ répertoires `addon_data` correspondants existent, y compris
 Les anciennes mires du banc étaient dans l'ancien chemin non-persist, masqué
 par le bind `/persist/var/lib/kodi` de la config de flotte. À régénérer si
 une nouvelle mesure vidéo est nécessaire.
+
+## 24. Écran sans signal après alignement — cause et correctif
+
+La config de flotte a hérité de `video=HDMI-A-1:1920x1080@60` (noyau de
+famille) et de `videoscreen.limitguisize=2` : Kodi annonçait
+`GUI format 1920x1080, Display 3840x2160 @ 30` mais l'atomic commit échouait
+en `ERANGE`, l'écran restait sans signal. Correctif immédiat à chaud :
+`videoscreen.resolution=17` (`3840x2160@30`), `screenmode=0384002160030.00000pstd`
+et `videoscreen.limitguisize=0`, puis redémarrage de `kodi-gbm`. Le CRTC est
+revenu à `3840x2160@30`, `ERANGE=0`.
+
+Permanent dans `parts/hosts.nix` (`482228d`) : `boot.kernelParams` ajoute en
+`mkAfter` `cma=512M` et `video=HDMI-A-1:3840x2160@30` (le dernier `video=`
+gagne), et `nixelec.kiosk.settings."videoscreen.limitguisize" = mkForce 0`.
+Toplevel `gq7zv255…` copié et posé comme génération de boot ; le boot
+en cours reste valide, un prochain redémarrage suffira pour pérenniser.
+Vérifié après : 52 addons, 3 secrets, aucun `ERANGE`.
