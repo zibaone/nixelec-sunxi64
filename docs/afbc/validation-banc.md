@@ -442,3 +442,23 @@ le flux 1080p n'a pas la taille du mode CRTC, donc FFmpeg reste sur le chemin
 linéaire P010/NV12 et le registre FBD reste à `CTL=00000000`. Le banc affiche
 `1080-mandel10.mp4` en boucle pour contrôle visuel. Le downscale 4K → 1080p
 reste à tester : il exige de passer le CRTC en 1080p60.
+
+## 18. Downscale 4K → 1080p (2026-12-14)
+
+Mode CRTC changé temporairement en 1920×1080@60 via
+`videoscreen.resolution=28` / `videoscreen.screenmode=0192001080060.00000pstd`,
+`videoplayer.adjustrefreshrate=0` (le lecteur ne repermutable pas en 4K).
+
+| clip | circuit | format plan DRM | décodage | anomalies |
+|---|---|---|---|---|
+| `4k8bit.mkv` (H.264 8 bits 25 fps) | plan DRM natif | `NV12` 3840×2160, 2 plans, modifier=0 | 25,3 /s | aucune |
+| `4k50-main10-120s.mp4` (HEVC Main10 50 fps) | repli GLES (garde `0010`) | `XR24` GUI seulement, P010 côté codec | 44,8 /s | aucune |
+
+Zéro `ERANGE`, `commit failed`, `set controls failed` et
+`flip fence not signalled`. Le registre FBD reste à `CTL=00000000` : le
+downscale est fait par le scaler de plan DRM (8 bits) ou par GLES (10 bits),
+pas par FBD/VSU. Le repli GLES du 10 bits est volontaire : `0010` refuse le
+P010 linéaire au-delà de 2560 px de large à cause du scaler VI instable.
+Aucune preuve ici pour activer FBD/VSU.
+
+Le banc affiche `4k8bit.mkv` en boucle en 1080p60 pour contrôle visuel.
