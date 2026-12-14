@@ -380,3 +380,22 @@ présentation reste exactement à 29,5 /s : elle est plafonnée par le rafraî-
 chissement 30 Hz du sink. Aucun gain de fps visible n'est attendu sur ce banc
 tant que l'EDID n'annonce pas 50/60 Hz ; le correctif reste utile pour un sink
 4K50, où il évite de re-starver le décodeur.
+
+## 15. EDID du sink — lecture brute
+
+EDID 256 octets, version 1.3, 1 extension CTA-861 rev 3, analysé depuis
+`/sys/class/drm/card0-HDMI-A-1/edid` :
+
+- VIC annoncés : 3, 4, 5, 7, 16, 18, 19, 20, 22, 31, 32, 33, 34, **93, 94,
+  95, 98, 99, 100**. Ce sont les modes 4K 24/25/30 Hz et 4096 24/25/30 ;
+- **aucun VIC 96 (3840×2160@50) ni 97 (@60)** ;
+- HDMI VSDB `030c003000b84420008001020304`, OUI 0x0c03, `max_tmds_MHz = 640`
+  → le sink annonce une liaison HDMI 2.0 (18 Gbit/s) au niveau électrique.
+
+Donc l'EDID est lisible et cohérent (pas une corruption de DDC) : c'est la
+liste de modes du sink qui omet 4K50/60, pas une limite de bande passante
+annoncée. Un câble inadapté peut empêcher une liaison 18 Gbit/s de se faire,
+mais il ne retire pas des VIC d'un EDID correct. Pistes à tester sur le poste :
+autre port HDMI du téléviseur, câble Premium High Speed, réglage HDMI 2.0 /
+mode PC du port. Un EDID forcé côté hôte reste possible (`drm.edid_firmware`)
+mais peut rendre l'écran noir : à ne tenter qu'avec un moyen de retour.
