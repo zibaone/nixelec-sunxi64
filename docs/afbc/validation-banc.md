@@ -593,3 +593,12 @@ gagne), et `nixelec.kiosk.settings."videoscreen.limitguisize" = mkForce 0`.
 Toplevel `gq7zv255…` copié et posé comme génération de boot ; le boot
 en cours reste valide, un prochain redémarrage suffira pour pérenniser.
 Vérifié après : 52 addons, 3 secrets, aucun `ERANGE`.
+
+### 24.1 Mode auto appliqué
+
+ Nouveau redémarrage avec la génération `1h46v8c6…` : `/proc/cmdline` ne
+contient plus aucun `video=`, `cma=512M` est le dernier CMA, Kodi logue
+`Checking resolution 16` puis `GUI format 3840x2160, Display 3840x2160 @ 30`.
+CRTC `3840x2160@30`, `fb=71`, zéro `ERANGE`, zéro unité en échec, 52 addons
+et les trois secrets présents. Le mode est désormais négocié depuis l'EDID,
+sans paramètre vidéo forcé. Commit `9430c50`.
