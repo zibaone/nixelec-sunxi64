@@ -22,6 +22,21 @@
 let
   cfg = config.nixelec.benchKodi;
 
+  # Le Kodi de ce flake n'est pas compile avec HAS_ZEROCONF (pas de
+  # libavahi-client dans la closure) : `services.zeroconf=true` ne publie
+  # donc rien toute seule. On annonce les memes enregistrements qu'amont
+  # avec avahi-publish-service, pour que Yatse voie le banc sans saisie
+  # manuelle. Le UUID relu du profil garde l'annonce coherente avec Kodi.
+  publishKodi = pkgs.writeShellScript "publish-kodi-service" ''
+    set -eu
+    settings=/var/lib/kodi/.kodi/userdata/guisettings.xml
+    uuid=$(${pkgs.xmlstarlet}/bin/xmlstarlet sel -t \
+      -v "//setting[@id='services.deviceuuid']" "$settings" 2>/dev/null || true)
+    uuid=''${uuid:-00000000-0000-0000-0000-000000000000}
+    exec ${pkgs.avahi}/bin/avahi-publish-service \
+      "$1" "$2" "$3" "txtvers=1" "uuid=$uuid"
+  '';
+
   # Mires SMPTE 4K50 10 bits, 400 images. Construit à la compilation, donc
   # identique d'un démarrage à l'autre — une mesure ne dépend pas de ce qu'on
   # a pensé à copier sur la carte.
@@ -59,6 +74,7 @@ let
       -u "//setting[@id='services.webserverport']" -v "8080" \
       -u "//setting[@id='services.webserverssl']" -v false \
       -u "//setting[@id='services.zeroconf']" -v true \
+      -u "//setting[@id='services.devicename']" -v "zero3-banc" \
       -u "//setting[@id='debug.showloginfo']" -v false \
       -u "//setting[@id='audiooutput.guisoundmode']" -v 0 \
       -u "//setting[@id='audiooutput.audiodevice']" -v "ALSA:sysdefault:CARD=HDMI" \
@@ -66,6 +82,7 @@ let
       -d "//setting[@id='services.webserver']/@default" \
       -d "//setting[@id='services.esallinterfaces']/@default" \
       -d "//setting[@id='services.webserverpassword']/@default" \
+      -d "//setting[@id='services.devicename']/@default" \
       -d "//setting[@id='audiooutput.guisoundmode']/@default" \
       -d "//setting[@id='audiooutput.audiodevice']/@default" \
       -d "//setting[@id='lookandfeel.soundskin']/@default" \
@@ -137,6 +154,57 @@ in
         "input"
         "render"
       ];
+    };
+
+    # Yatse découvre Kodi par deux canaux : le serveur web HTTP 8080 et
+    # l'EventServer UDP 9777. Le Zeroconf de Kodi est un client Avahi : sans
+    # démon, `services.zeroconf=true` dans guisettings ne publie rien. Le nom
+    # par défaut « Kodi » est identique sur toutes les cartes, donc on donne
+    # un nom distinct au banc. mDNS sort en UDP/5353.
+    services.avahi.enable = true;
+    networking.firewall.allowedTCPPorts = [
+      8080
+      9090
+    ];
+    networking.firewall.allowedUDPPorts = [
+      5353
+      9777
+    ];
+
+    systemd.services.avahi-publish-kodi-jsonrpc = {
+      description = "Announce Kodi JSON-RPC TCP pour Yatse";
+      after = [
+        "avahi-daemon.service"
+        "kodi.service"
+      ];
+      wants = [
+        "avahi-daemon.service"
+        "kodi.service"
+      ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Restart = "always";
+        RestartSec = 5;
+        ExecStart = "${publishKodi} \"zero3-banc jsonrpc-tcp\" _xbmc-jsonrpc._tcp 9090";
+      };
+    };
+
+    systemd.services.avahi-publish-kodi-http = {
+      description = "Announce Kodi JSON-RPC HTTP pour Yatse";
+      after = [
+        "avahi-daemon.service"
+        "kodi.service"
+      ];
+      wants = [
+        "avahi-daemon.service"
+        "kodi.service"
+      ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Restart = "always";
+        RestartSec = 5;
+        ExecStart = "${publishKodi} \"zero3-banc jsonrpc-http\" _xbmc-jsonrpc-h._tcp 8080";
+      };
     };
 
     # Le profil Kodi contient kodi.log et les bases ; il doit appartenir à
