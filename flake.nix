@@ -28,7 +28,11 @@
     # La branche est celle du backport AFBC ; son nixpkgs est déjà notre pin,
     # donc le Kodi construit ici est exactement celui du cache.
     v4l2request = {
-      url = "github:zibaone/nix-v4l2-request/4c41c97c2107fee325bca5f673e90aa19ef1b825";
+      # P3 (VP9 4K10) : 0007 sonde avec un descriptif 10 bits neutre, sinon
+      # cedrus latche 8 bits au probe et refuse la premiere frame 10 bits.
+      # Bump permanent (CI 49183830487) ; variante locale 4f2fksl… deja
+      # mesuree sur le banc en CLI (50 images, 0 set controls failed).
+      url = "github:zibaone/nix-v4l2-request/1e93c47";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
