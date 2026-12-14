@@ -602,3 +602,34 @@ contient plus aucun `video=`, `cma=512M` est le dernier CMA, Kodi logue
 CRTC `3840x2160@30`, `fb=71`, zéro `ERANGE`, zéro unité en échec, 52 addons
 et les trois secrets présents. Le mode est désormais négocié depuis l'EDID,
 sans paramètre vidéo forcé. Commit `9430c50`.
+
+## 25. Géométrie AFBC visible — correctif général en préparation
+
+Un flux VOD 4K affiché en `3840x1606` dans un tampon AFBC `3840x2160`
+donnait `Map fourcc=0x30315559 3840x2160 crop=0+0` : les lignes de padding
+non initialisées apparaissaient en rose. Forcer
+`V4L2_REQUEST_AFBC=0` faisait disparaître le rose mais basculait sur le P010
+linéaire à 3840 px, où le scaler VI du H618 produit des lignes horizontales
+(raison de la garde `0010`). Ce n'est donc pas une solution.
+
+Correctif userspace général, branche `feat/h618-afbc-geometry` de
+`nix-v4l2-request`, rev `7508fde` (CI=native `49411581058` en cours au moment
+de l'écriture) :
+
+- FFmpeg `0008` : la géométrie AFBC est calculée à part, l'AVFrame garde la
+ taille visible `avctx->width/height` et publie `crop_right/crop_bottom`
+ quand le fourcc AFBC est réellement négocié ; `S_FMT` et le tampon DRM
+ gardent la taille du mode ;
+- Kodi `0007` : `VideoBufferDRMPRIME` consomme les quatre marges ;
+ `drmModeAddFB2WithModifiers` reçoit `visible + marges`, `SRC_X/SRC_Y`
+ viennent du crop haut/gauche et `SRC_W/SRC_H` de la taille visible ;
+- Kodi `0013` : `afbc_mode` est publié dès que la largeur du flux égale celle
+ du CRTC et que sa hauteur est inférieure ou égale, au lieu d'exiger un 1:1
+ strict. Toute autre largeur reste sur le chemin linéaire/GLES.
+
+Vérifié localement en x86_64 : 16/16 cas du test pur `afbc-selection`
+(dont `3840x1606` dans `3840x2160` → `crop_bottom=554`, codé `3840x2176` →
+`crop_bottom=16`,padding largeur → `crop_right=20`), `kodi` et `ffmpeg`
+construits, `hwconfig`/`afbc-fourcc`/`formatting` verts. Aucune validation
+matérielle H618 ni déploiement encore : à rejouer sur le banc avec le flux
+VOD cité avant de bumpper la flotte.
