@@ -168,3 +168,18 @@ Vérification CLI sur le banc avec le binaire local `4f2fksl…` :
 sans erreur, aucun `set controls failed`. Négociation en P010
 (`sizeimage=42118176`) car aucun `afbc_mode` n'est publié en CLI ; la voie
 Kodi doit être reverifiée après déploiement du toplevel bumpé.
+
+### Vérification Kodi après déploiement (2026-12-14 02:37–02:41)
+
+Toplevel `zwy47mmx…` (commit F `005636a`, lock `1e93c47`, noyau E inchangé),
+CI Kodi `49183830487` verte (gate-x86 + aarch64 natif). Le build local sous
+qemu du même toplevel a été **arrêté** dès que la CI a été lancée : le cache
+CI a ensuite suffi à le composer.
+
+VP9 4K10 (`vp9-4k10.webm` concaténé 10× en diagnostic puis clip original
+restauré) : `CDVDVideoCodecDRMPRIME::Open - using decoder Google VP9`,
+`AFBC 1:1, stream size matches mode 3840x2160`, `speed=1`, `fb=format=RGB
+format=YU10`, `CTL=ff000015`, `commit_failed=0`, zéro `set controls failed`.
+Régression 4K50 Main10 (`4k50-main10-120s.mp4`) : `speed=1`, `fb=YU10`,
+`CTL=ff000015`, zéro erreur de commit. Lecture arrêtée, aucun player actif,
+Kodi actif.

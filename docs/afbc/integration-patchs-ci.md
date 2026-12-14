@@ -123,3 +123,15 @@ Vérification après reboot de `.28` :
 
 Le refactor P0 est donc sans changement de comportement observable sur le
 chemin AFBC 1:1.
+
+## 8. Cas réel : P3 (2026-12-14)
+
+`0007` a d'abord été tenté sans contrôle de probe (`908bc1e`, CI annulée) :
+le banc a confirmé le même EINVAL, car `ctx->bit_depth` restait à zéro quand
+la file de capture devenait occupée. Version retenue `1e93c47` : descriptif
+de sonde profile 2 / 10 bits / 4:2:0 / 64×64. CI `49183830487` verte,
+bump F `005636a`, toplevel `zwy47mmx…` déployé sur `.28`.
+
+Leçon méthodologique : la CI native aarch64 construit et pousse le cache en
+~1 h 20 ; un build local équivalent sous qemu prenait > 1 h et doit être
+interrompu dès que la CI couvre le même chemin.
