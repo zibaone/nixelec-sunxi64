@@ -219,3 +219,51 @@ tourne à 30 fps et le plan DRM à 15 fps, avec `speed=1` (le temps avance, les
 images sont perdues). Le chiffre CLI de 77 img/s (§7) est un débit de
 décodage pur, pas une fluidité de lecture. Le 1080p 8 bits, lui, est au fps
 du contenu. Aucune erreur `commit_failed`/ERANGE dans ces mesures.
+
+## 10. Cause du plafond de présentation à 15 fps (2026-12-14)
+
+### Ce que ce n'est pas
+
+- **Pas le commit DRM** : strace attaché à `kodi.bin` pendant 10 s de lecture
+  4K50, `-e trace=ioctl -T` : 150 `DRM_IOCTL_MODE_ATOMIC` réels (chaque commit
+  fait un `TEST_ONLY` puis le vrai), durée médiane **153 µs**, max 213 µs.
+  Aucun commit ne dépasse 1 ms.
+- **Pas le flag `KODI_GBM_DISABLE_ASYNC_FENCE`** : avec un service temporaire
+  sans la variable (`m_eglFence` non nul → `DRM_MODE_ATOMIC_NONBLOCK`), la
+  mesure reste 30 fps décodage / 15 fps présentation, avec en plus deux
+  `CDRMAtomic::DrmAtomicCommit - atomic commit failed: Device or resource busy`.
+  La variable sert à éviter ces `EBUSY`, pas à fixer le débit.
+
+### Ce que c'est
+
+Log debug niveau 1 pendant la même fenêtre de 10 s :
+**150** `CVideoPlayerVideo::OutputPicture - timeout waiting for buffer` pour
+**151** `Map fourcc=0x30315559`. Chaque timeout est suivi d'un `Map` **6 ms
+plus tard** (médiane), et le cycle se répète toutes les ~67 ms.
+
+Code Kodi 21.3 correspondant :
+
+- `cores/VideoPlayer/VideoPlayerVideo.cpp:925-934` :
+  `maxWaitTime = min(max(timeToDisplay + 500ms, 50ms), 500ms)` ;
+  `WaitForBuffer(...)` échoue → log `timeout waiting for buffer` → `OUTPUT_AGAIN`.
+- `VideoRenderers/RenderManager.cpp:1069-1110` : `WaitForBuffer` attend par
+  tranches de 50 ms tant que `m_free` est vide.
+- `RendererDRMPRIME.cpp:177-183` : `NeedBuffer()` renvoie vrai pour
+  `m_iLastRenderBuffer` : le buffer affiché reste épinglé ; `NUM_BUFFERS = 6`.
+
+Donc, dès que le pool de rendu n'a pas de slot libre au moment où le thread de
+sortie le demande, celui-ci consomme un timeout de **50 ms** avant de réessayer.
+Avec ~17 ms de travail annexe, le cycle fait ~67 ms : **15 images/s**, soit
+exactement le plafond observé. Le décodage suit à 30 fps, la présentation à
+15 fps ; le CLI à 77 img/s porte uniquement sur le décodeur.
+
+### Correctifs possibles (non appliqués)
+
+1. Ne pas plancher `maxWaitTime` à 50 ms dans `OutputPicture` (ou attendre
+   l'événement de présentation au lieu de timeout) : la sortie ne paie plus
+   50 ms par image quand le pool se libère juste après.
+2. Agrandir/ajuster le pool `CRendererDRMPRIME` et la politique `NeedBuffer`
+   pour qu'un slot soit disponible quand `OutputPicture` le demande.
+
+À valider par patch userspace + CI + mesure isolée avant toute conclusion de
+fluidité 50 fps.
