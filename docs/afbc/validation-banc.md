@@ -138,3 +138,33 @@ cette mesure.
 Aucune mesure de fluidité Kodi n'est jointe à ce tableau : elle exigerait une
 lecture isolée à froid et des compteurs de frames côté lecteur, pas un bench
 CLI.
+
+## 8. P3 — VP9 4K10, diagnostic et correctif (2026-12-14)
+
+Symptôme : `v4l2_request_queue_decode: set controls failed …, Invalid argument
+(22)` sur `vp9-4k10.webm`, y compris après l'adoption de la série E (noyau
+PR #11321).
+
+Diagnostic réalisé avec un binaire FFmpeg aarch64 jetable (`ygnn8ilv…`)
+instrumenté pour retenter chaque contrôle séparément quand
+`VIDIOC_S_EXT_CTRLS` échoue :
+
+- `control[0] id=0xa40a2c` (`V4L2_CID_STATELESS_VP9_FRAME`) : **échec EINVAL** ;
+- `control[1] id=0xa40a2d` (`V4L2_CID_STATELESS_VP9_COMPRESSED_HDR`) : succès.
+
+Le contrôle de probe ajouté par `0003` décrivait une frame de référence
+**8 bits** ; `cedrus_try_ctrl` latche alors `ctx->bit_depth = 8` et refuse la
+première vraie frame 10 bits dès que la file de capture est occupée
+(`ctx->bit_depth < dec->bit_depth`). Une première tentative sans aucun
+contrôle au probe (`908bc1e`) a échoué de la même façon, confirmant que le
+bit_depth doit être posé **avant** la première frame, pas laissé à zéro.
+
+Correctif `1e93c47` (`0007-v4l2-request-vp9-probe-10bit.patch`) : sonde avec
+un descriptif neutre profile 2 / 10 bits / 4:2:0 / 64×64 ; les contrôles par
+frame restent ceux du flux réel.
+
+Vérification CLI sur le banc avec le binaire local `4f2fksl…` :
+`Using V4L2 media device /dev/media0 (cedrus) for VP9F`, 400 images décodées
+sans erreur, aucun `set controls failed`. Négociation en P010
+(`sizeimage=42118176`) car aucun `afbc_mode` n'est publié en CLI ; la voie
+Kodi doit être reverifiée après déploiement du toplevel bumpé.
