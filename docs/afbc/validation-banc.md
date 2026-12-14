@@ -502,3 +502,20 @@ Décision d'architecture : orchestration et health gate basés sur Loomhaven
 (identité de nœud, état maillage, événements) plutôt qu'un protocole parallèle.
 `havenos switch` reste une spec (`docs/specs/havenos-deploy.md`), pas une
 commande ; `havenos deploy` reste par hôte.
+
+## 21. A/B flashs rouges — mesure indirecte (2026-12-14)
+
+L'utilisateur a signalé des flashs rouges plein écran sur `4k50-main10-120s.mp4`
+pendant le soak, puis n'a plus eu l'écran sous les yeux. Décodage logiciel de
+36 images (1 img/s, premières 36 s) : aucun flash rouge hors de la bande rouge
+fixe ; le tramage du rectangle gris est bien dans la source.
+
+Basculement sur l'ancien toplevel `zwy47mmx…` (avant `0015`/`0016`) pour A/B :
+même clip, même AFBC, `speed=1`, `fb=YU10`, `CTL=ff000015`, mais
+**661 `timeout waiting for buffer` en ~20 s** et zéro erreur DRM. Retour au
+toplevel candidat `6yvccjn…` : **1 timeout** (au démarrage), `errors=0`. Le
+vieux toplevel est donc objectivement moins bon, indépendamment des flashs.
+
+Aucune capture du plan AFBC n'étant possible sans écran/caméra externe, le
+verdict visuel sur les flashs reste à l'utilisateur quand il revient devant
+la TV. Le banc est laissé sur le candidat, clip en boucle, soak actif.
