@@ -355,3 +355,28 @@ fréquence de rafraîchissement qui borne la présentation à ~30 images/s,
 pas le VPU ni le commit DRM. Attendre 50 ou 60 img/s sur ce banc exige un
 sink dont l'EDID annonce ces modes (ou un EDID forcé côté hôte), pas un
 correctif logiciel supplémentaire.
+
+## 14. Étapes 1 et 2 — résultat (2026-12-14)
+
+**1. Cadence imposée par Kodi : écartée.** `JSONRPC.Introspect` ne montre
+aucune propriété de flux utilisable, `fpsdetect` n'est pas réglé (donc 0 =
+confiance dans le codec) et le log du lecteur annonce bien un flux 50 fps.
+La limite à 30 images/s vient du **mode HDMI négocié** (§13), pas d'une
+décision de cadence dans Kodi.
+
+**2. Pool de rendu 12 buffers (`52e3888`, CI `49264042950` verte).** Bump F
+`4152064`, toplevel `6yvccjn7z61yflaq2d877rsmzhs2gd19…` déployé sur `.28`.
+Mesure après reboot, 10 s de `4k50-main10-120s.mp4`, strace sur le seul thread
+principal :
+
+| mesure | avant (6 buffers) | après (12 buffers) |
+|---|---|---|
+| commits DRM | 29,5 /s | 29,5 /s |
+| décodage IRQ | 34,8 /s | **38,9 /s** |
+| `timeout waiting for buffer` | 0 | 0 |
+
+Le pool plus profond donne ~4 img/s de marge au décodage, mais la
+présentation reste exactement à 29,5 /s : elle est plafonnée par le rafraî-
+chissement 30 Hz du sink. Aucun gain de fps visible n'est attendu sur ce banc
+tant que l'EDID n'annonce pas 50/60 Hz ; le correctif reste utile pour un sink
+4K50, où il évite de re-starver le décodeur.
