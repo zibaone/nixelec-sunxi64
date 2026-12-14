@@ -32,6 +32,8 @@ Documents de travail pour la lecture 10 bits AFBC sur H618 (Kodi GBM, FFmpeg
 | P3 — sonde VP9 10 bits (`0007`) | `1e93c47`, CI `49183830487` | vert, VP9 4K10 DRMPRIME/AFBC validé sur `.28` |
 | Branche F / toplevel | `005636a`, `zwy47mmx…` | déployé sur `.28`, AFBC 1:1 conservé |
 | 4K50 HEVC Main10 AFBC 1:1 | `Create 0x30315559`, `findPlane=true` | validé en logs/plans |
+| Fluidité Kodi 4K50 Main10 | 50 fps contenu | **30 fps décodage / 15 fps présentation** (IRQ + Map), `speed=1` |
+| Fluidité Kodi 1080p 8 bits | 30 fps contenu | 30 fps décodage, rendu GLES |
 | Bruit dans le rectangle gris | tramage identique dans les sources 8 et 10 bits | H1 confirmé, motif de mire |
 | VP9 4K10 | `0007` + noyau E | corrigé : DRMPRIME/AFBC, `speed=1`, `CTL=ff000015` |
 
