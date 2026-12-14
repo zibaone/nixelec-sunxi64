@@ -340,3 +340,18 @@ décodant sans export DRM tient 77 img/s. Pistes classées pour la suite :
 
 Aucune de ces pistes ne justifie un cycle noyau : le VPU et le commit sont
 mesurés capables de dépasser 50 img/s.
+
+## 13. Correction : le zero3 est bien en HDMI 2.0
+
+Le banc annonce dans `dmesg` : `sun8i-dw-hdmi 6000000.hdmi: Detected HDMI TX
+controller v2.12a with HDCP (DWC HDMI 2.0 TX PHY)`, Compatible DT
+`allwinner,sun50i-h616-dw-hdmi`. L'affirmation « HDMI 1.4 » était fausse pour
+le zero3 (elle vaut éventuellement pour un h96).
+
+En revanche le **sink branché sur le banc** n'expose dans son EDID que
+`3840x2160@30` comme mode préféré, puis 29,97/25/24 Hz ; aucun 4K50/60.
+`modetest` confirme le CRTC 49 en `3840x2160`, mode #0 30 Hz. C'est cette
+fréquence de rafraîchissement qui borne la présentation à ~30 images/s,
+pas le VPU ni le commit DRM. Attendre 50 ou 60 img/s sur ce banc exige un
+sink dont l'EDID annonce ces modes (ou un EDID forcé côté hôte), pas un
+correctif logiciel supplémentaire.
