@@ -28,11 +28,9 @@
     # La branche est celle du backport AFBC ; son nixpkgs est déjà notre pin,
     # donc le Kodi construit ici est exactement celui du cache.
     v4l2request = {
-      # 0015 : ne plus epinger le buffer DRMPRIME affiche. Sinon
-      # CRendererDRMPRIME::NeedBuffer garde un slot du pool de 6 et
-      # OutputPicture paie un timeout de 50 ms par image (~15 fps mesure).
-      # Bump permanent, CI 49244932378 verte.
-      url = "github:zibaone/nix-v4l2-request/fe874f00abed099a64bd6d55b5d74a61e32542cd";
+      # 0016 : pool de rendu passe de 6 a 12 buffers pour absorber l'ecart
+      # entre decodeur et presentation. CI 49264042950 verte.
+      url = "github:zibaone/nix-v4l2-request/52e38887ef7c83d07e8c7510024fe68a8e3b95d7";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
