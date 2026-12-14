@@ -399,3 +399,25 @@ mais il ne retire pas des VIC d'un EDID correct. Pistes à tester sur le poste :
 autre port HDMI du téléviseur, câble Premium High Speed, réglage HDMI 2.0 /
 mode PC du port. Un EDID forcé côté hôte reste possible (`drm.edid_firmware`)
 mais peut rendre l'écran noir : à ne tenter qu'avec un moyen de retour.
+
+## 16. Rectangles roses — conclusion (2026-12-14)
+
+L'utilisateur a signalé des rectangles roses en bas à droite, changeant en
+cours de lecture. L'A/B avant/après `0015` donne la même image : le correctif
+de pool n'est pas en cause.
+
+Capture à 1 image/s possible uniquement sur le chemin 8 bits NV12
+(`4k8bit.mkv`) avec `ffmpeg -f kmsgrab -device /dev/dri/card0 -framerate 1
+-vf "hwdownload,format=nv12,scale=960:540"`. 12 PNG dans
+`~/.../scratch/kms-frames/kms-01.png … kms-12.png`. Sur le chemin AFBC YU10,
+`kmsgrab` échoue (`Framebuffer pixel format 30315559 is not a known supported
+format`) et le screenshot Kodi ne prend que le plan graphique : aucune capture
+directe du plan vidéo AFBC n'est disponible.
+
+Comparaison avec le décodage logiciel de `4k8bit.mkv` (`src8-1.png`,
+`src8-4.png`) : le rectangle quadrillé rose/magenta en bas à droite, à cheval
+sur les bandes bleue, magenta et cyan, est **déjà encodé dans la source**, à
+position fixe. Ce qui change en cours de lecture, c'est la fine ligne
+diagonale animée par la mire (présente dans la source à `t=1 s` et `t=4 s`).
+Verdict : motif de test, pas artefact AFBC ni course de buffer. Aucun correctif
+noyau/userspace supplémentaire n'est justifié par cette observation.
