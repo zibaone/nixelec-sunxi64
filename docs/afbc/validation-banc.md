@@ -311,3 +311,32 @@ Vérifié après reboot : `avahi-browse -rt _xbmc-jsonrpc._tcp` donne
 `_xbmc-jsonrpc-h._tcp` donne le port 8080 ; `curl -u kodi:bench` sur
 `http://192.168.1.28:8080/jsonrpc` répond `pong`. Les quatre unités
 (avahi, deux publish, kodi) sont actives.
+
+## 12. Residual après 0015 — où chercher 50 fps (2026-12-14)
+
+Strace attaché au seul thread principal, 10 s de 4K50 après le correctif :
+
+| appel | /s | médiane |
+|---|---|---|
+| `DRM_IOCTL_MODE_ATOMIC` | 29,9 | 0,25 ms (max 60,8 ms une fois) |
+| `DRM_IOCTL_PRIME_FD_TO_HANDLE` | 14,9 | 2,26 ms |
+| `DRM_IOCTL_MODE_ADDFB2` | 14,9 | 0,065 ms |
+| `DRM_IOCTL_MODE_RMFB` | 14,9 | 0,047 ms |
+| `DRM_IOCTL_GEM_CLOSE` | 14,9 | 2,64 ms |
+| `ppoll` (fence de flip) | 16,7 | 0,047 ms |
+
+Le commit n'est toujours pas le goulet, et l'attente de fence de `0011` est
+rapide. Le résidu se situe entre 30 et 35 img/s dans Kodi, alors que le CLI nu
+décodant sans export DRM tient 77 img/s. Pistes classées pour la suite :
+
+1. augmenter le nombre de buffers en vol (pool `CRenderManager` à 6) pour
+   laisser le décodeurprendre de l'avance sur la présentation ;
+2. ne pas recréer un FB DRM par image : mettre en cache `fb_id` par dma-buf
+   (~15 additions/suppressions par seconde, ~5 ms/s cumulés) ;
+3. ne réveiller l'attente de flip que quand le buffer exact est réutilisé
+   (restitution N+1), sans modifier la sécurité apportée par `0011` ;
+4. vérifier que Kodi ne décide pas lui-même de cadencer à 30 fps
+   (`fpsdetect`, horloge, stats codec) avant d'accuser le pipeline DRM.
+
+Aucune de ces pistes ne justifie un cycle noyau : le VPU et le commit sont
+mesurés capables de dépasser 50 img/s.
