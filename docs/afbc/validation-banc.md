@@ -613,7 +613,7 @@ linéaire à 3840 px, où le scaler VI du H618 produit des lignes horizontales
 (raison de la garde `0010`). Ce n'est donc pas une solution.
 
 Correctif userspace général dans `nix-v4l2-request`, branche
-`feat/h618-afbc-geometry`, rev corrigée `d5c05f4` (CI native `49513137938`
+`feat/h618-afbc-geometry`, rev corrigée `9194e6e` (CI native `49532322908`
 en cours au moment de l'écriture) :
 
 - FFmpeg `0008` : la géométrie AFBC est calculée à part, l'AVFrame garde la
@@ -622,8 +622,10 @@ en cours au moment de l'écriture) :
 - FFmpeg `0009` : le `VIDIOC_S_FMT` AFBC reçoit la taille du mode (pas la
  hauteur codée du flux). Mesuré sur le banc avec `00dec66` : un flux
  `3840x1606` donnait un tampon AFBC `3840x1604`, non multiple de 16, et des
- stries horizontales. Le mode `3840x2160` donne un tampon aligné et
- `crop_bottom=556` ;
+ stries horizontales. Le pilote reclippe toutefois ce S_FMT, d'où `0010` ;
+- FFmpeg `0010` : lire `V4L2_SEL_TGT_COMPOSE` / `COMPOSE_BOUNDS` que le noyau
+ publie déjà pour l'AFBC H.265 (`top=4`, surface = image + 4) et en déduire
+ `crop_top`/`crop_bottom`, au lieu de supposer un crop nul ;
 - Kodi `0007` : `VideoBufferDRMPRIME` consomme les quatre marges ;
  `drmModeAddFB2WithModifiers` reçoit `visible + marges`, `SRC_X/SRC_Y`
  viennent du crop haut/gauche et `SRC_W/SRC_H` de la taille visible ;
@@ -647,6 +649,9 @@ sans exception, mais un flux `3840x1606` montrait encore des stries :
 `Create ... size=3840x1604`, crop nul, parce que le S_FMT AFBC suivait la
 hauteur codée au lieu du mode. Correctif `d5c05f4` (`0009`) : S_FMT aligné
 sur `3840x2160`, crop_bottom attendu `556`, build x86 et `gate` 11/11 verts,
-CI native `49513137938` en cours. Le banc est revenu au menu, sans lecture,
-en attendant cette CI ; aucune validation matérielle du résultat visuel
-encore.
+CI native `49513137938` verte, déploiement à chaud `83cp9m1l…`, mais le log
+restait `Map fourcc=0x30315559 3840x1604 crop=0+0+0+0` : le pilote reclippe
+le S_FMT. Correctif `9194e6e` (`0010`) : crop depuis le rectangle `COMPOSE`
+du noyau, build x86 et `gate` 11/11 verts, CI native `49532322908` en cours.
+Le banc est au menu, sans lecture ; aucune validation matérielle du résultat
+visuel encore.
