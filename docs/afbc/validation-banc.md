@@ -612,9 +612,9 @@ non initialisées apparaissaient en rose. Forcer
 linéaire à 3840 px, où le scaler VI du H618 produit des lignes horizontales
 (raison de la garde `0010`). Ce n'est donc pas une solution.
 
-Correctif userspace général, branche `feat/h618-afbc-geometry` de
-`nix-v4l2-request`, rev `7508fde` (CI=native `49411581058` en cours au moment
-de l'écriture) :
+Correctif userspace général dans `nix-v4l2-request`, branche
+`feat/h618-afbc-geometry`, rev corrigée `00dec66` (CI native `49495014913`
+en cours au moment de l'écriture) :
 
 - FFmpeg `0008` : la géométrie AFBC est calculée à part, l'AVFrame garde la
  taille visible `avctx->width/height` et publie `crop_right/crop_bottom`
@@ -630,6 +630,13 @@ de l'écriture) :
 Vérifié localement en x86_64 : 16/16 cas du test pur `afbc-selection`
 (dont `3840x1606` dans `3840x2160` → `crop_bottom=554`, codé `3840x2176` →
 `crop_bottom=16`,padding largeur → `crop_right=20`), `kodi` et `ffmpeg`
-construits, `hwconfig`/`afbc-fourcc`/`formatting` verts. Aucune validation
-matérielle H618 ni déploiement encore : à rejouer sur le banc avec le flux
-VOD cité avant de bumpper la flotte.
+construits, `hwconfig`/`afbc-fourcc`/`formatting` verts.
+
+Premier déploiement à chaud sur le banc avec `7508fde` : le log `AFBC mode
+fits stream {}x{} (mode {}x{})` n'avait que deux arguments, ce qui levait
+`Thread Terminating with Exception: argument not found` et coupait la
+lecture. Le banc a été remis sur la génération précédente `1h46v8c…` sans
+reboot. Correctif `00dec66` : cinq arguments (`function`, largeur/hauteur du
+flux, largeur/hauteur du mode), build x86 et `gate` 11/11 verts, CI native
+`49495014913` lancée. Aucune validation matérielle du résultat visuel encore
+: à rejouer sur le banc après la CI verte.
