@@ -613,13 +613,17 @@ linéaire à 3840 px, où le scaler VI du H618 produit des lignes horizontales
 (raison de la garde `0010`). Ce n'est donc pas une solution.
 
 Correctif userspace général dans `nix-v4l2-request`, branche
-`feat/h618-afbc-geometry`, rev corrigée `00dec66` (CI native `49495014913`
+`feat/h618-afbc-geometry`, rev corrigée `d5c05f4` (CI native `49513137938`
 en cours au moment de l'écriture) :
 
 - FFmpeg `0008` : la géométrie AFBC est calculée à part, l'AVFrame garde la
  taille visible `avctx->width/height` et publie `crop_right/crop_bottom`
- quand le fourcc AFBC est réellement négocié ; `S_FMT` et le tampon DRM
- gardent la taille du mode ;
+ quand le fourcc AFBC est réellement négocié ;
+- FFmpeg `0009` : le `VIDIOC_S_FMT` AFBC reçoit la taille du mode (pas la
+ hauteur codée du flux). Mesuré sur le banc avec `00dec66` : un flux
+ `3840x1606` donnait un tampon AFBC `3840x1604`, non multiple de 16, et des
+ stries horizontales. Le mode `3840x2160` donne un tampon aligné et
+ `crop_bottom=556` ;
 - Kodi `0007` : `VideoBufferDRMPRIME` consomme les quatre marges ;
  `drmModeAddFB2WithModifiers` reçoit `visible + marges`, `SRC_X/SRC_Y`
  viennent du crop haut/gauche et `SRC_W/SRC_H` de la taille visible ;
@@ -637,6 +641,12 @@ fits stream {}x{} (mode {}x{})` n'avait que deux arguments, ce qui levait
 `Thread Terminating with Exception: argument not found` et coupait la
 lecture. Le banc a été remis sur la génération précédente `1h46v8c…` sans
 reboot. Correctif `00dec66` : cinq arguments (`function`, largeur/hauteur du
-flux, largeur/hauteur du mode), build x86 et `gate` 11/11 verts, CI native
-`49495014913` lancée. Aucune validation matérielle du résultat visuel encore
-: à rejouer sur le banc après la CI verte.
+flux, largeur/hauteur du mode), build x86, `gate` 11/11 verts, CI native
+`49495014913` verte et déploiement à chaud `hm3f2vsj…`. Lecture relancée
+sans exception, mais un flux `3840x1606` montrait encore des stries :
+`Create ... size=3840x1604`, crop nul, parce que le S_FMT AFBC suivait la
+hauteur codée au lieu du mode. Correctif `d5c05f4` (`0009`) : S_FMT aligné
+sur `3840x2160`, crop_bottom attendu `556`, build x86 et `gate` 11/11 verts,
+CI native `49513137938` en cours. Le banc est revenu au menu, sans lecture,
+en attendant cette CI ; aucune validation matérielle du résultat visuel
+encore.
