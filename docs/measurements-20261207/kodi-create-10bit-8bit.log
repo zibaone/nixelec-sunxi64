@@ -1,0 +1,435 @@
+﻿2026-12-08 00:03:27.250 T:1292     info <general>: -----------------------------------------------------------------------
+2026-12-08 00:03:27.260 T:1292     info <general>: Starting Kodi (21.3 (21.3.0) Git:21.3-Omega). Platform: Linux ARM 64-bit
+2026-12-08 00:03:27.261 T:1292     info <general>: Using Release Kodi x64
+2026-12-08 00:03:27.261 T:1292     info <general>: Kodi compiled 1980-01-01 by GCC 15.3.0 for Linux ARM 64-bit version 6.18.7 (397831)
+2026-12-08 00:03:27.261 T:1292     info <general>: Running on jep106:091e jep106:091e:1823 OrangePi Zero3 with NixOS 26.05 (Yarara), kernel: Linux ARM 64-bit version 7.3.6
+2026-12-08 00:03:27.269 T:1292     info <general>: FFmpeg version/source: 6.1.6
+2026-12-08 00:03:27.269 T:1292     info <general>: 4 CPU cores available
+2026-12-08 00:03:27.269 T:1292     info <general>: ARM Features: Neon enabled
+2026-12-08 00:03:27.269 T:1292     info <general>: special://xbmc/ is mapped to: /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/share/kodi
+2026-12-08 00:03:27.269 T:1292     info <general>: special://xbmcbin/ is mapped to: /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/lib/kodi
+2026-12-08 00:03:27.269 T:1292     info <general>: special://xbmcbinaddons/ is mapped to: /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/lib/kodi/addons
+2026-12-08 00:03:27.269 T:1292     info <general>: special://masterprofile/ is mapped to: /var/lib/kodi/.kodi/userdata
+2026-12-08 00:03:27.269 T:1292     info <general>: special://envhome/ is mapped to: /var/lib/kodi
+2026-12-08 00:03:27.269 T:1292     info <general>: special://home/ is mapped to: /var/lib/kodi/.kodi
+2026-12-08 00:03:27.269 T:1292     info <general>: special://temp/ is mapped to: /var/lib/kodi/.kodi/temp
+2026-12-08 00:03:27.269 T:1292     info <general>: special://logpath/ is mapped to: /var/lib/kodi/.kodi/temp
+2026-12-08 00:03:27.269 T:1292     info <general>: Webserver extra whitelist paths: /nix/store
+2026-12-08 00:03:27.269 T:1292     info <general>: The executable running is: /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/lib/kodi/kodi.bin
+2026-12-08 00:03:27.269 T:1292     info <general>: Local hostname: nixelec-zero3
+2026-12-08 00:03:27.269 T:1292     info <general>: Log File is located: /var/lib/kodi/.kodi/temp/kodi.log
+2026-12-08 00:03:27.274 T:1292     info <general>: -----------------------------------------------------------------------
+2026-12-08 00:03:27.303 T:1292     info <general>: loading settings
+2026-12-08 00:03:27.305 T:1292     info <general>: special://profile/ is mapped to: special://masterprofile/
+2026-12-08 00:03:27.357 T:1292     info <general>: No settings file to load (special://xbmc/system/advancedsettings.xml)
+2026-12-08 00:03:27.358 T:1292     info <general>: No settings file to load (special://masterprofile/advancedsettings.xml)
+2026-12-08 00:03:27.358 T:1292     info <general>: Default Video Player: VideoPlayer
+2026-12-08 00:03:27.358 T:1292     info <general>: Default Audio Player: paplayer
+2026-12-08 00:03:27.358 T:1292     info <general>: Disabled debug logging due to GUI setting. Level 0.
+2026-12-08 00:03:27.358 T:1292     info <general>: Log level changed to "info"
+2026-12-08 00:03:27.395 T:1292     info <general>: New Cache GUI Settings (replacement of cache in advancedsettings.xml) are:
+                                                     Buffer Mode: 4
+                                                     Memory Size: 20 MB
+                                                     Read Factor: 4.00 x 
+                                                     Chunk Size : 131072 bytes
+2026-12-08 00:03:27.396 T:1292     info <general>: creating subdirectories
+2026-12-08 00:03:27.396 T:1292     info <general>: userdata folder: special://masterprofile/
+2026-12-08 00:03:27.396 T:1292     info <general>: recording folder: 
+2026-12-08 00:03:27.396 T:1292     info <general>: screenshots folder: 
+2026-12-08 00:03:27.424 T:1292     info <general>: Running database version Addons33
+2026-12-08 00:03:27.430 T:1292    error <general>: GetDirectory - Error getting /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/lib/kodi/addons
+2026-12-08 00:03:27.430 T:1292    error <general>: GetDirectory - Error getting special://xbmcbin/addons
+2026-12-08 00:03:27.947 T:1292     info <general>: CAddonMgr::FindAddons: audioencoder.kodi.builtin.aac v1.0.2 installed
+2026-12-08 00:03:27.947 T:1292     info <general>: CAddonMgr::FindAddons: audioencoder.kodi.builtin.wma v1.0.2 installed
+2026-12-08 00:03:27.948 T:1292     info <general>: CAddonMgr::FindAddons: game.controller.default v1.0.46 installed
+2026-12-08 00:03:27.948 T:1292     info <general>: CAddonMgr::FindAddons: game.controller.keyboard v1.1.47 installed
+2026-12-08 00:03:27.948 T:1292     info <general>: CAddonMgr::FindAddons: game.controller.mouse v1.0.30 installed
+2026-12-08 00:03:27.948 T:1292     info <general>: CAddonMgr::FindAddons: game.controller.snes v1.0.46 installed
+2026-12-08 00:03:27.948 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.audioengine v1.1.1 installed
+2026-12-08 00:03:27.949 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.filesystem v1.1.9 installed
+2026-12-08 00:03:27.949 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.general v1.0.5 installed
+2026-12-08 00:03:27.949 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.gui v5.15.0 installed
+2026-12-08 00:03:27.949 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.main v2.0.2 installed
+2026-12-08 00:03:27.949 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.network v1.0.4 installed
+2026-12-08 00:03:27.949 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.global.tools v1.0.4 installed
+2026-12-08 00:03:27.950 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.audiodecoder v4.0.0 installed
+2026-12-08 00:03:27.950 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.audioencoder v3.0.0 installed
+2026-12-08 00:03:27.950 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.game v3.0.2 installed
+2026-12-08 00:03:27.950 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.imagedecoder v3.0.1 installed
+2026-12-08 00:03:27.950 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.inputstream v3.3.0 installed
+2026-12-08 00:03:27.951 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.peripheral v3.0.2 installed
+2026-12-08 00:03:27.951 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.pvr v8.3.0 installed
+2026-12-08 00:03:27.951 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.screensaver v2.2.0 installed
+2026-12-08 00:03:27.951 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.vfs v3.0.1 installed
+2026-12-08 00:03:27.951 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.videocodec v2.1.0 installed
+2026-12-08 00:03:27.952 T:1292     info <general>: CAddonMgr::FindAddons: kodi.binary.instance.visualization v4.0.0 installed
+2026-12-08 00:03:27.952 T:1292     info <general>: CAddonMgr::FindAddons: kodi.resource v1.0.0 installed
+2026-12-08 00:03:27.952 T:1292     info <general>: CAddonMgr::FindAddons: metadata.album.universal v3.1.20 installed
+2026-12-08 00:03:27.952 T:1292     info <general>: CAddonMgr::FindAddons: metadata.artists.universal v4.3.24 installed
+2026-12-08 00:03:27.952 T:1292     info <general>: CAddonMgr::FindAddons: metadata.common.allmusic.com v3.2.2 installed
+2026-12-08 00:03:27.953 T:1292     info <general>: CAddonMgr::FindAddons: metadata.common.fanart.tv v3.6.5 installed
+2026-12-08 00:03:27.953 T:1292     info <general>: CAddonMgr::FindAddons: metadata.common.musicbrainz.org v2.2.4 installed
+2026-12-08 00:03:27.953 T:1292     info <general>: CAddonMgr::FindAddons: metadata.common.theaudiodb.com v2.0.3 installed
+2026-12-08 00:03:27.953 T:1292     info <general>: CAddonMgr::FindAddons: metadata.generic.albums v1.0.21 installed
+2026-12-08 00:03:27.953 T:1292     info <general>: CAddonMgr::FindAddons: metadata.generic.artists v1.0.21 installed
+2026-12-08 00:03:27.953 T:1292     info <general>: CAddonMgr::FindAddons: metadata.local v1.0.1 installed
+2026-12-08 00:03:27.954 T:1292     info <general>: CAddonMgr::FindAddons: metadata.themoviedb.org.python v4.0.0 installed
+2026-12-08 00:03:27.954 T:1292     info <general>: CAddonMgr::FindAddons: metadata.tvshows.themoviedb.org.python v1.7.14 installed
+2026-12-08 00:03:27.954 T:1292     info <general>: CAddonMgr::FindAddons: repository.xbmc.org v3.4.0 installed
+2026-12-08 00:03:27.954 T:1292     info <general>: CAddonMgr::FindAddons: resource.images.weathericons.default v1.1.9 installed
+2026-12-08 00:03:27.954 T:1292     info <general>: CAddonMgr::FindAddons: resource.language.en_gb v2.0.2 installed
+2026-12-08 00:03:27.955 T:1292     info <general>: CAddonMgr::FindAddons: resource.uisounds.kodi v1.0.1 installed
+2026-12-08 00:03:27.955 T:1292     info <general>: CAddonMgr::FindAddons: screensaver.xbmc.builtin.black v1.0.34 installed
+2026-12-08 00:03:27.955 T:1292     info <general>: CAddonMgr::FindAddons: screensaver.xbmc.builtin.dim v1.0.66 installed
+2026-12-08 00:03:27.955 T:1292     info <general>: CAddonMgr::FindAddons: script.module.imdbratings v1.1.0 installed
+2026-12-08 00:03:27.955 T:1292     info <general>: CAddonMgr::FindAddons: script.module.pil v5.1.0 installed
+2026-12-08 00:03:27.956 T:1292     info <general>: CAddonMgr::FindAddons: script.module.pycryptodome v3.4.3 installed
+2026-12-08 00:03:27.956 T:1292     info <general>: CAddonMgr::FindAddons: service.xbmc.versioncheck v0.5.30+matrix.1 installed
+2026-12-08 00:03:27.956 T:1292     info <general>: CAddonMgr::FindAddons: skin.estuary v4.0.0 installed
+2026-12-08 00:03:27.956 T:1292     info <general>: CAddonMgr::FindAddons: webinterface.default v21.x-1.0.1 installed
+2026-12-08 00:03:27.956 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.addon v21.3.0 installed
+2026-12-08 00:03:27.956 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.core v0.1.0 installed
+2026-12-08 00:03:27.957 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.gui v5.17.0 installed
+2026-12-08 00:03:27.957 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.json v13.5.0 installed
+2026-12-08 00:03:27.957 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.metadata v2.1.0 installed
+2026-12-08 00:03:27.957 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.python v3.0.1 installed
+2026-12-08 00:03:27.957 T:1292     info <general>: CAddonMgr::FindAddons: xbmc.webinterface v1.0.0 installed
+2026-12-08 00:03:28.096 T:1292     info <general>: Selected Logind/UPower as PowerSyscall
+2026-12-08 00:03:28.097 T:1292    error <general>: DBus error: org.freedesktop.DBus.Error.ServiceUnknown - The name is not activatable
+2026-12-08 00:03:28.097 T:1292     info <general>: LogindUPowerSyscall - UPower not found, battery information will not be available
+2026-12-08 00:03:28.111 T:1292    error <general>: DBus error: org.freedesktop.DBus.Error.AccessDenied - Permission denied
+2026-12-08 00:03:28.158 T:1292    error <general>: Skipped 3 duplicate messages..
+2026-12-08 00:03:28.158 T:1292  warning <general>: LogindUPowerSyscall - failed to inhibit sleep delay lock
+2026-12-08 00:03:28.191 T:1292     info <general>: CKeyboardLayoutManager: loading keyboard layouts from special://xbmc/system/keyboardlayouts...
+2026-12-08 00:03:31.775 T:1292     info <general>: [xkb] Include path failed: "/var/lib/kodi/.config/xkb" (No such file or directory)
+                                                   
+2026-12-08 00:03:31.775 T:1292     info <general>: [xkb] Include path failed: "/var/lib/kodi/.xkb" (No such file or directory)
+                                                   
+2026-12-08 00:03:31.775 T:1292     info <general>: [xkb] Include path failed: "/etc/xkb" (No such file or directory)
+                                                   
+2026-12-08 00:03:31.777 T:1292     info <general>: [xkb] Include path added: /nix/store/77rf5xg2szjglbp9faj7pw32q2ayyfip-xkeyboard-config-2.47/etc/X11/xkb
+                                                   
+2026-12-08 00:03:31.916 T:1292  warning <general>: CLibInputSettings: unable to open: /usr/share/X11/xkb/rules/base.xml
+2026-12-08 00:03:31.930 T:1292     info <general>: RetroPlayer[RENDER]: Registering renderer factory for DMA
+2026-12-08 00:03:31.930 T:1292     info <general>: RetroPlayer[RENDER]: Registering renderer factory for OpenGLES
+2026-12-08 00:03:32.043 T:1292     info <general>: CDRMUtils::FindConnector - using connector: HDMI-A-1
+2026-12-08 00:03:32.157 T:1292     info <general>: Skipped 1 duplicate messages..
+2026-12-08 00:03:32.157 T:1292     info <general>: CDRMUtils::FindEncoder - using encoder: 67
+2026-12-08 00:03:32.157 T:1292     info <general>: CDRMUtils::FindGuiPlane - using crtc: 49
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info] Error parsing EDID:
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info] ----------------------------------------------
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info] Block 1, CTA-861 Extension Block:
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info]   Colorimetry Data Block: Reserved bits MD0-MD3 must be 0.
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info]   Vendor-Specific Video Data Block (HDR10+), OUI 90-84-8B: Peak luminance index 0 is reserved.
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info] 
+2026-12-08 00:03:32.163 T:1292    error <general>: [display-info] ----------------------------------------------
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info] make: 'Samsung Electric Company' model: 'SAMSUNG'
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info] supports hdr static metadata type1: true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info] supported eotf:
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   traditional sdr: true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   traditional hdr: false
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   pq:              true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   hlg:             true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info] luma min: '0' avg: '0' max: '0'
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info] supported colorimetry:
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   xvycc_601:   true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   xvycc_709:   true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   sycc_601:    false
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   opycc_601:   false
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   oprgb:       false
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   bt2020_cycc: false
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   bt2020_ycc:  true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   bt2020_rgb:  true
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   st2113_rgb:  false
+2026-12-08 00:03:32.163 T:1292     info <general>: [display-info]   ictcp:       false
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 3840x2160 with 3840x2160 @ 30.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 4096x2160 with 4096x2160 @ 30.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 4096x2160 with 4096x2160 @ 29.970032 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 4096x2160 with 4096x2160 @ 25.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 4096x2160 with 4096x2160 @ 24.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 4096x2160 with 4096x2160 @ 23.976025 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 3840x2160 with 3840x2160 @ 29.970032 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 3840x2160 with 3840x2160 @ 25.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 3840x2160 with 3840x2160 @ 24.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 3840x2160 with 3840x2160 @ 23.976025 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 2560x1440 with 2560x1440 @ 60.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 60.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 59.940063 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080i @ 60.000000 Hz
+2026-12-08 00:03:32.671 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080i @ 59.940063 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 50.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080i @ 50.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 30.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 29.970032 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 25.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 24.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1920x1080 with 1920x1080 @ 23.976025 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1680x1050 with 1680x1050 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1600x900 with 1600x900 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1280x1024 with 1280x1024 @ 75.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1280x1024 with 1280x1024 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1440x900 with 1440x900 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1280x800 with 1280x800 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1152x864 with 1152x864 @ 75.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1280x720 with 1280x720 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1280x720 with 1280x720 @ 59.940063 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1280x720 with 1280x720 @ 50.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1024x768 with 1024x768 @ 75.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1024x768 with 1024x768 @ 70.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 1024x768 with 1024x768 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 832x624 with 832x624 @ 74.925079 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 800x600 with 800x600 @ 75.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 800x600 with 800x600 @ 72.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 800x600 with 800x600 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 720x576 with 720x576 @ 50.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 720x480 with 720x480 @ 59.940063 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 720x480 with 720x480 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 640x480 with 640x480 @ 75.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 640x480 with 640x480 @ 73.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 640x480 with 640x480 @ 67.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 640x480 with 640x480 @ 60.000000 Hz
+2026-12-08 00:03:32.672 T:1292     info <general>: Skipped 1 duplicate messages..
+2026-12-08 00:03:32.672 T:1292     info <general>: Found resolution 720x400 with 720x400 @ 70.000000 Hz
+2026-12-08 00:03:32.697 T:1292     info <general>: EGL_VERSION = 1.5
+2026-12-08 00:03:32.698 T:1292     info <general>: EGL_VENDOR = Mesa Project
+2026-12-08 00:03:32.698 T:1292     info <general>: EGL_EXTENSIONS = EGL_ANDROID_blob_cache EGL_ANDROID_native_fence_sync EGL_EXT_buffer_age EGL_EXT_config_select_group EGL_EXT_image_dma_buf_import EGL_EXT_image_dma_buf_import_modifiers EGL_EXT_surface_compression EGL_IMG_context_priority EGL_KHR_cl_event2 EGL_KHR_config_attribs EGL_KHR_context_flush_control EGL_KHR_create_context EGL_KHR_create_context_no_error EGL_KHR_fence_sync EGL_KHR_get_all_proc_addresses EGL_KHR_gl_colorspace EGL_KHR_gl_renderbuffer_image EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_3D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_image EGL_KHR_image_base EGL_KHR_image_pixmap EGL_KHR_no_config_context EGL_KHR_partial_update EGL_KHR_reusable_sync EGL_KHR_surfaceless_context EGL_EXT_pixel_format_float EGL_KHR_wait_sync EGL_MESA_configless_context EGL_MESA_gl_interop EGL_MESA_image_dma_buf_export EGL_MESA_query_driver EGL_MESA_x11_native_visual_id 
+2026-12-08 00:03:32.698 T:1292     info <general>: EGL_CLIENT_EXTENSIONS = EGL_EXT_device_base EGL_EXT_device_enumeration EGL_EXT_device_query EGL_EXT_platform_base EGL_KHR_client_get_all_proc_addresses EGL_EXT_client_extensions EGL_KHR_debug EGL_EXT_platform_device EGL_EXT_explicit_device EGL_EXT_platform_wayland EGL_KHR_platform_wayland EGL_EXT_platform_x11 EGL_KHR_platform_x11 EGL_EXT_platform_xcb EGL_MESA_platform_gbm EGL_KHR_platform_gbm EGL_MESA_platform_surfaceless
+2026-12-08 00:03:32.829 T:1292     info <general>: [GBM] async EGL fencing disabled by KODI_GBM_DISABLE_ASYNC_FENCE - using blocking atomic commits
+2026-12-08 00:03:32.864 T:1292     info <general>: CApplication::CreateGUI - using the gbm windowing system
+2026-12-08 00:03:32.864 T:1292     info <general>: Checking resolution 16
+2026-12-08 00:03:32.965 T:1292     info <general>: GL_VENDOR = Mesa
+2026-12-08 00:03:32.965 T:1292     info <general>: GL_RENDERER = Mali-G31 MC1 (Panfrost)
+2026-12-08 00:03:32.965 T:1292     info <general>: GL_VERSION = OpenGL ES 3.1 Mesa 26.1.8
+2026-12-08 00:03:32.965 T:1292     info <general>: GL_SHADING_LANGUAGE_VERSION = OpenGL ES GLSL ES 3.10
+2026-12-08 00:03:32.965 T:1292     info <general>: GL_EXTENSIONS = GL_EXT_blend_minmax GL_EXT_multi_draw_arrays GL_EXT_texture_filter_anisotropic GL_EXT_texture_compression_s3tc GL_EXT_texture_compression_dxt1 GL_EXT_texture_compression_rgtc GL_EXT_texture_format_BGRA8888 GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth24 GL_OES_element_index_uint GL_OES_fbo_render_mipmap GL_OES_mapbuffer GL_OES_rgb8_rgba8 GL_OES_standard_derivatives GL_OES_stencil8 GL_OES_texture_3D GL_OES_texture_float GL_OES_texture_float_linear GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_texture_npot GL_OES_vertex_half_float GL_EXT_draw_instanced GL_EXT_texture_sRGB_decode GL_OES_EGL_image GL_OES_depth_texture GL_OES_packed_depth_stencil GL_EXT_texture_type_2_10_10_10_REV GL_NV_conditional_render GL_OES_get_program_binary GL_APPLE_texture_max_level GL_EXT_discard_framebuffer GL_EXT_read_format_bgra GL_EXT_texture_storage GL_NV_pack_subimage GL_EXT_frag_depth GL_NV_fbo_color_attachments GL_OES_EGL_image_external GL_OES_EGL_sync GL_OES_vertex_array_object GL_ANGLE_pack_reverse_row_order GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_EXT_occlusion_query_boolean GL_EXT_robustness GL_EXT_sRGB GL_EXT_texture_rg GL_EXT_unpack_subimage GL_NV_draw_buffers GL_NV_read_buffer GL_NV_read_depth GL_NV_read_depth_stencil GL_NV_read_stencil GL_APPLE_sync GL_EXT_draw_buffers GL_EXT_instanced_arrays GL_EXT_map_buffer_range GL_EXT_shadow_samplers GL_KHR_debug GL_KHR_robustness GL_KHR_texture_compression_astc_hdr GL_KHR_texture_compression_astc_ldr GL_NV_generate_mipmap_sRGB GL_NV_pixel_buffer_object GL_OES_depth_texture_cube_map GL_OES_required_internalformat GL_OES_surfaceless_context GL_EXT_color_buffer_float GL_EXT_debug_label GL_EXT_sRGB_write_control GL_EXT_separate_shader_objects GL_EXT_shader_framebuffer_fetch GL_EXT_shader_implicit_conversions GL_EXT_shader_integer_mix GL_EXT_base_instance GL_EXT_compressed_ETC1_RGB8_sub_texture GL_EXT_copy_image GL_EXT_draw_buffers_indexed GL_EXT_draw_elements_base_vertex GL_EXT_gpu_shader5 GL_EXT_multi_draw_indirect GL_EXT_polygon_offset_clamp GL_EXT_primitive_bounding_box GL_EXT_render_snorm GL_EXT_shader_io_blocks GL_EXT_shader_pixel_local_storage GL_EXT_texture_border_clamp GL_EXT_texture_buffer GL_EXT_texture_norm16 GL_EXT_texture_view GL_KHR_blend_equation_advanced GL_KHR_blend_equation_advanced_coherent GL_KHR_context_flush_control GL_KHR_robust_buffer_access_behavior GL_NV_image_formats GL_NV_shader_noperspective_interpolation GL_OES_copy_image GL_OES_draw_buffers_indexed GL_OES_draw_elements_base_vertex GL_OES_gpu_shader5 GL_OES_primitive_bounding_box GL_OES_sample_shading GL_OES_sample_variables GL_OES_shader_io_blocks GL_OES_shader_multisample_interpolation GL_OES_texture_border_clamp GL_OES_texture_buffer GL_OES_texture_stencil8 GL_OES_texture_storage_multisample_2d_array GL_OES_texture_view GL_EXT_blend_func_extended GL_EXT_buffer_storage GL_EXT_float_blend GL_EXT_texture_sRGB_R8 GL_EXT_texture_sRGB_RG8 GL_KHR_no_error GL_KHR_texture_compression_astc_sliced_3d GL_OES_EGL_image_external_essl3 GL_OES_shader_image_atomic GL_EXT_clear_texture GL_EXT_conservative_depth GL_EXT_disjoint_timer_query GL_EXT_multisampled_render_to_texture GL_EXT_multisampled_render_to_texture2 GL_EXT_texture_compression_s3tc_srgb GL_MESA_shader_integer_functions GL_EXT_clip_control GL_EXT_color_buffer_half_float GL_EXT_texture_compression_bptc GL_EXT_texture_mirror_clamp_to_edge GL_KHR_parallel_shader_compile GL_EXT_EGL_image_storage GL_EXT_shader_framebuffer_fetch_non_coherent GL_EXT_shader_realtime_clock GL_INTEL_blackhole_render GL_MESA_framebuffer_flip_y GL_EXT_depth_clamp GL_MESA_sampler_objects GL_EXT_EGL_image_storage_compression GL_EXT_texture_storage_compression GL_MESA_bgra GL_EXT_shader_clock 
+2026-12-08 00:03:33.321 T:1292     info <general>: GLES: Maximum texture width: 16384
+2026-12-08 00:03:34.111 T:1292     info <general>: load keymapping
+2026-12-08 00:03:34.116 T:1292     info <general>: Loading special://xbmc/system/keymaps/appcommand.xml
+2026-12-08 00:03:34.119 T:1292     info <general>: Loading special://xbmc/system/keymaps/customcontroller.AppleRemote.xml
+2026-12-08 00:03:34.126 T:1292     info <general>: Loading special://xbmc/system/keymaps/customcontroller.Harmony.xml
+2026-12-08 00:03:34.132 T:1292     info <general>: Loading special://xbmc/system/keymaps/customcontroller.SiriRemote.xml
+2026-12-08 00:03:34.135 T:1292     info <general>: Loading special://xbmc/system/keymaps/gamepad.xml
+2026-12-08 00:03:34.152 T:1292     info <general>: Loading special://xbmc/system/keymaps/joystick.xml
+2026-12-08 00:03:34.158 T:1292     info <general>: Loading special://xbmc/system/keymaps/keyboard.xml
+2026-12-08 00:03:34.169 T:1292     info <general>: Loading special://xbmc/system/keymaps/mouse.xml
+2026-12-08 00:03:34.171 T:1292     info <general>: Loading special://xbmc/system/keymaps/remote.xml
+2026-12-08 00:03:34.178 T:1292     info <general>: Loading special://xbmc/system/keymaps/touchscreen.xml
+2026-12-08 00:03:34.186 T:1292     info <general>: GUI format 3840x2160, Display 3840x2160 @ 30.000000 Hz
+2026-12-08 00:03:34.250 T:2668     info <general>: CAESinkALSA - Unable to open device "surround71" for playback
+2026-12-08 00:03:34.251 T:2668     info <general>: CAESinkALSA - Unable to open device "surround51" for playback
+2026-12-08 00:03:34.251 T:2668     info <general>: CAESinkALSA - Unable to open device "surround71" for playback
+2026-12-08 00:03:34.251 T:2668     info <general>: CAESinkALSA - Unable to open device "surround40" for playback
+2026-12-08 00:03:34.251 T:2668     info <general>: CAESinkALSA - Unable to open device "surround51" for playback
+2026-12-08 00:03:34.252 T:2668     info <general>: CAESinkALSA - Unable to open device "surround71" for playback
+2026-12-08 00:03:34.286 T:2668     info <general>: Found 1 Lists of Devices
+2026-12-08 00:03:34.286 T:2668     info <general>: Enumerated ALSA devices:
+2026-12-08 00:03:34.286 T:2668     info <general>:     Device 1
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_deviceName      : @
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_displayName     : Default (H616 Audio Codec CDC PCM Codec-0)
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_displayNameExtra: 
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_deviceType      : AE_DEVTYPE_PCM
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_channels        : FL, FR
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_sampleRates     : 8000,11025,16000,22050,32000,44100,48000,96000,192000
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_dataFormats     : AE_FMT_S32NE,AE_FMT_S16NE,AE_FMT_S16LE
+2026-12-08 00:03:34.286 T:2668     info <general>:         m_streamTypes     : No passthrough capabilities
+2026-12-08 00:03:34.286 T:2668     info <general>:     Device 2
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_deviceName      : sysdefault:CARD=Codec
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_displayName     : H616 Audio Codec
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_displayNameExtra: CDC PCM Codec-0
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_deviceType      : AE_DEVTYPE_PCM
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_channels        : FL, FR
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_sampleRates     : 8000,11025,16000,22050,32000,44100,48000,96000,192000
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_dataFormats     : AE_FMT_S32NE,AE_FMT_S16NE,AE_FMT_S16LE
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_streamTypes     : No passthrough capabilities
+2026-12-08 00:03:34.287 T:2668     info <general>:     Device 3
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_deviceName      : sysdefault:CARD=HDMI
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_displayName     : HDMI
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_displayNameExtra: ahub_plat-i2s-hifi i2s-hifi-0
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_deviceType      : AE_DEVTYPE_PCM
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_channels        : FL, FR, LFE, UNKNOWN1, FC, BC, BL, BR, BLOC, BROC, FLOC, FROC
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_sampleRates     : 32000,44100,48000,88200,96000,176400,192000
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_dataFormats     : AE_FMT_S24NE4,AE_FMT_S32NE,AE_FMT_S16NE,AE_FMT_S16LE
+2026-12-08 00:03:34.287 T:2668     info <general>:         m_streamTypes     : No passthrough capabilities
+2026-12-08 00:03:34.287 T:2668  warning <general>: ValidateOutputDevices: audio output device setting has been updated from 'ALSA:sysdefault:CARD=HDMI' to 'ALSA:sysdefault:CARD=HDMI|HDMI'
+2026-12-08 00:03:34.302 T:2669     info <general>: CActiveAESink::OpenSink - initialize sink
+2026-12-08 00:03:34.302 T:2669     info <general>: CAESinkALSA::Initialize - Attempting to open device "sysdefault:CARD=HDMI"
+2026-12-08 00:03:34.308 T:2669     info <general>: CAESinkALSA::Initialize - Opened device "sysdefault:CARD=HDMI"
+2026-12-08 00:03:34.309 T:2669     info <general>: CAESinkALSA::InitializeHW - Your hardware does not support AE_FMT_FLOAT, trying other formats
+2026-12-08 00:03:34.309 T:2669     info <general>: CAESinkALSA::InitializeHW - Using data format AE_FMT_S24NE4
+2026-12-08 00:03:34.332 T:1292     info <general>: CLangInfo: loading resource.language.en_gb language information...
+2026-12-08 00:03:34.342 T:1292     info <general>: global locale set to en_US.UTF-8
+2026-12-08 00:03:34.342 T:1292     info <general>: CLangInfo: loading resource.language.en_gb language strings...
+2026-12-08 00:03:34.464 T:2687     info <general>: Running database version Addons33
+2026-12-08 00:03:34.467 T:2687     info <general>: Running database version ViewModes6
+2026-12-08 00:03:34.471 T:2687     info <general>: Running database version Textures13
+2026-12-08 00:03:34.488 T:2687     info <general>: Running database version MyMusic83
+2026-12-08 00:03:34.511 T:2687     info <general>: Running database version MyVideos131
+2026-12-08 00:03:34.521 T:2687     info <general>: Running database version TV46
+2026-12-08 00:03:34.536 T:2687     info <general>: Running database version Epg16
+2026-12-08 00:03:34.812 T:1292     info <general>: Unloaded skin
+2026-12-08 00:03:34.816 T:1292     info <general>:   load skin from: /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/share/kodi/addons/skin.estuary/ (version: 4.0.0)
+2026-12-08 00:03:34.817 T:1292     info <general>:   load fonts for skin...
+2026-12-08 00:03:34.825 T:1292     info <general>: Loading skin includes from /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/share/kodi/addons/skin.estuary/xml/Includes.xml
+2026-12-08 00:03:35.038 T:1292     info <general>: LoadFontsFromFile: Loading <fontset> with name 'Default' from '/nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/share/kodi/addons/skin.estuary/xml/Font.xml'
+2026-12-08 00:03:35.169 T:1292     info <general>: LoadTimers: Trying to load skin timers from /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/share/kodi/addons/skin.estuary/xml/Timers.xml
+2026-12-08 00:03:35.171 T:1292     info <general>:   load new skin...
+2026-12-08 00:03:35.171 T:1292     info <general>: Loading custom window XMLs from skin path /nix/store/2191zj0y505zipm740nb01lsgs256rah-kodi-21.3/share/kodi/addons/skin.estuary/xml
+2026-12-08 00:03:35.208 T:1292     info <general>:   initialize new skin...
+2026-12-08 00:03:35.209 T:1292     info <general>: Loading skin file: Custom_1109_TopBarOverlay.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.272 T:1292     info <general>: Loading skin file: DialogBusy.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.275 T:1292     info <general>: Loading skin file: DialogNotification.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.278 T:1292     info <general>: Loading skin file: DialogSeekBar.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.312 T:1292     info <general>: Loading skin file: DialogExtendedProgressBar.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.317 T:1292     info <general>: Loading skin file: Pointer.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.321 T:1292     info <general>: Loading skin file: DialogBusy.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.323 T:1292     info <general>: Loading skin file: DialogVolumeBar.xml, load type: LOAD_ON_GUI_INIT
+2026-12-08 00:03:35.327 T:1292     info <general>:   skin loaded...
+2026-12-08 00:03:35.328 T:1292     info <general>: Loading skin file: Startup.xml, load type: LOAD_EVERY_TIME
+2026-12-08 00:03:35.329 T:1292     info <general>: Loading skin file: Home.xml, load type: KEEP_IN_MEMORY
+2026-12-08 00:03:35.634 T:1292  warning <general>: JSONRPC: Could not parse type "Setting.Details.SettingList"
+2026-12-08 00:03:35.635 T:1292     info <general>: JSONRPC: Adding type "Setting.Details.SettingList" to list of incomplete definitions (waiting for "Setting.Details.Setting")
+2026-12-08 00:03:35.635 T:1292     info <general>: JSONRPC: Resolving incomplete types/methods referencing Setting.Details.Setting
+2026-12-08 00:03:35.693 T:1292     info <general>: JSONRPC v13.5.0: Successfully initialized
+2026-12-08 00:03:35.693 T:1292     info <general>: [Media Detection] starting service for optical media detection
+2026-12-08 00:03:35.735 T:1292     info <general>: Register - new keyboard device registered on application->keyboard: Keyboard (0000:0000)
+2026-12-08 00:03:35.737 T:1292     info <general>: Register - new mouse device registered on application->mouse: Mouse (0000:0000)
+2026-12-08 00:03:35.760 T:1292     info <general>: Loading player core factory settings from special://xbmc/system/playercorefactory.xml.
+2026-12-08 00:03:35.762 T:1292     info <general>: Loaded playercorefactory configuration
+2026-12-08 00:03:35.762 T:1292     info <general>: Loading player core factory settings from special://masterprofile/playercorefactory.xml.
+2026-12-08 00:03:35.762 T:1292     info <general>: special://masterprofile/playercorefactory.xml does not exist. Skipping.
+2026-12-08 00:03:35.762 T:1292     info <general>: removing tempfiles
+2026-12-08 00:03:35.779 T:1292     info <general>: initialize done
+2026-12-08 00:03:35.779 T:1292     info <general>: Running the application...
+2026-12-08 00:03:35.784 T:1292     info <general>: CZeroconfAvahi::clientCallback: avahi server not available. But may become later...
+2026-12-08 00:03:35.785 T:1292     info <general>: starting zeroconf publishing
+2026-12-08 00:03:35.787 T:2819     info <general>: ES: Starting UDP Event server on port 9777
+2026-12-08 00:03:35.787 T:2819     info <general>: UDP: Listening on port 9777 (ipv6 : true)
+2026-12-08 00:03:35.788 T:1292     info <general>: JSONRPC Server: Successfully initialized
+2026-12-08 00:03:35.792 T:1292     info <CWebserver[8080]>: Started
+2026-12-08 00:03:35.969 T:1292     info <general>: VideoPlayer::OpenFile: /nix/store/r39pmlsbrzkqwikz249llil98sc3lbp3-bench-4k50-main10.mkv
+2026-12-08 00:03:35.983 T:2848  warning <general>: CDVDMessageQueue(player)::Put MSGQ_NOT_INITIALIZED
+2026-12-08 00:03:35.983 T:2848     info <general>: Creating InputStream
+2026-12-08 00:03:36.206 T:2848     info <general>: Creating Demuxer
+2026-12-08 00:03:36.613 T:2848     info <general>: Opening stream: 0 source: 256
+2026-12-08 00:03:36.613 T:2848     info <general>: Creating video codec with codec id: 173
+2026-12-08 00:03:36.613 T:2848     info <general>: CDVDVideoCodecDRMPRIME::Open - using decoder HEVC (High Efficiency Video Coding)
+2026-12-08 00:03:36.650 T:2848     info <general>: Creating video thread
+2026-12-08 00:03:36.650 T:2895     info <general>: running thread: video_thread
+2026-12-08 00:03:37.382 T:1292     info <general>: CRendererDRMPRIME::Create format=0x30313050 modifier=0x0 size=3840x2160 linear10=true
+2026-12-08 00:03:37.471 T:2848  warning <general>: CDVDMessageQueue(audio)::Put MSGQ_NOT_INITIALIZED
+2026-12-08 00:03:37.562 T:1292     info <general>: Loading skin file: VideoFullScreen.xml, load type: KEEP_IN_MEMORY
+2026-12-08 00:03:53.341 T:2848     info <general>: CVideoPlayer::OnExit()
+2026-12-08 00:03:53.342 T:2848     info <general>: VideoPlayer: eof, waiting for queues to empty
+2026-12-08 00:03:53.344 T:2848     info <general>: Closing stream player 2
+2026-12-08 00:03:53.344 T:2848     info <general>: CDVDMessageQueue(video)::WaitUntilEmpty
+2026-12-08 00:03:53.447 T:2848     info <general>: waiting for video thread to exit
+2026-12-08 00:03:53.447 T:2895     info <general>: thread end: video_thread
+2026-12-08 00:03:53.447 T:2848     info <general>: deleting video codec
+2026-12-08 00:03:53.499 T:2687     info <general>: Deleting settings information for files /nix/store/r39pmlsbrzkqwikz249llil98sc3lbp3-bench-4k50-main10.mkv
+2026-12-08 00:03:53.550 T:1292     info <general>: CVideoPlayer::CloseFile()
+2026-12-08 00:03:53.690 T:1292     info <general>: VideoPlayer: waiting for threads to exit
+2026-12-08 00:03:53.690 T:1292     info <general>: VideoPlayer: finished waiting
+2026-12-08 00:03:53.690 T:1292     info <general>: CVideoPlayer::CloseFile()
+2026-12-08 00:03:53.690 T:1292     info <general>: VideoPlayer: waiting for threads to exit
+2026-12-08 00:03:53.690 T:1292     info <general>: VideoPlayer: finished waiting
+2026-12-08 00:06:41.160 T:2820     info <general>: JSONRPC Server: New connection added
+2026-12-08 00:06:41.218 T:1292     info <general>: VideoPlayer::OpenFile: /var/lib/kodi/vp9-4k10.webm
+2026-12-08 00:06:41.219 T:19785 warning <general>: CDVDMessageQueue(player)::Put MSGQ_NOT_INITIALIZED
+2026-12-08 00:06:41.224 T:19785    info <general>: Creating InputStream
+2026-12-08 00:06:41.247 T:19785    info <general>: Creating Demuxer
+2026-12-08 00:06:41.701 T:19785    info <general>: Opening stream: 0 source: 256
+2026-12-08 00:06:41.701 T:19785    info <general>: Creating video codec with codec id: 167
+2026-12-08 00:06:41.701 T:19785    info <general>: CDVDVideoCodecDRMPRIME::Open - using decoder Google VP9
+2026-12-08 00:06:41.703 T:19785    info <general>: Creating video thread
+2026-12-08 00:06:41.703 T:19834    info <general>: running thread: video_thread
+2026-12-08 00:06:41.924 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:06:47.062 T:2820    error <general>: Skipped 4257 duplicate messages..
+2026-12-08 00:06:47.062 T:2820     info <general>: JSONRPC Server: Disconnection detected
+2026-12-08 00:06:47.063 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:06:51.129 T:2820    error <general>: Skipped 3544 duplicate messages..
+2026-12-08 00:06:51.129 T:2820     info <general>: JSONRPC Server: New connection added
+2026-12-08 00:06:51.129 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:06:57.119 T:2820    error <general>: Skipped 5223 duplicate messages..
+2026-12-08 00:06:57.119 T:2820     info <general>: JSONRPC Server: Disconnection detected
+2026-12-08 00:06:57.120 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:07:07.120 T:19834   error <general>: Skipped 8669 duplicate messages..
+2026-12-08 00:07:07.120 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:07:17.121 T:19834   error <general>: Skipped 8702 duplicate messages..
+2026-12-08 00:07:17.121 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:07:27.121 T:19834   error <general>: Skipped 8721 duplicate messages..
+2026-12-08 00:07:27.121 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:07:31.528 T:2820    error <general>: Skipped 3772 duplicate messages..
+2026-12-08 00:07:31.528 T:2820     info <general>: JSONRPC Server: New connection added
+2026-12-08 00:07:31.529 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:07:31.645 T:1292    error <general>: Skipped 99 duplicate messages..
+2026-12-08 00:07:31.645 T:1292     info <general>: VideoPlayer::OpenFile: /var/lib/kodi/4k30-mandel10.mp4
+2026-12-08 00:07:31.645 T:19834   error <general>: CDVDVideoCodecDRMPRIME::AddData - send packet failed: Operation not permitted (-1)
+2026-12-08 00:07:31.732 T:19785   error <general>: Skipped 75 duplicate messages..
+2026-12-08 00:07:31.732 T:19785 warning <general>: CDVDMessageQueue(audio)::Put MSGQ_NOT_INITIALIZED
+2026-12-08 00:07:31.733 T:19834 warning <general>: Skipped 1 duplicate messages..
+2026-12-08 00:07:31.733 T:19834   error <general>: CDVDVideoCodecDRMPRIME::Reset - receive frame failed: Operation not permitted (-1)
+2026-12-08 00:07:31.742 T:20072    info <general>: Deleting settings information for files /var/lib/kodi/vp9-4k10.webm
+2026-12-08 00:07:32.733 T:19785    info <general>: Creating InputStream
+2026-12-08 00:07:32.753 T:19785    info <general>: Creating Demuxer
+2026-12-08 00:07:32.804 T:19785    info <general>: Opening stream: 0 source: 256
+2026-12-08 00:07:32.804 T:19785    info <general>: Creating video codec with codec id: 173
+2026-12-08 00:07:32.804 T:19785    info <general>: CDVDVideoCodecDRMPRIME::Open - using decoder HEVC (High Efficiency Video Coding)
+2026-12-08 00:07:32.819 T:19785 warning <general>: CDVDMessageQueue(audio)::Put MSGQ_NOT_INITIALIZED
+2026-12-08 00:07:33.427 T:1292     info <general>: CRendererDRMPRIME::Create format=0x30313050 modifier=0x0 size=3840x2160 linear10=true
+2026-12-08 00:07:37.520 T:2820     info <general>: JSONRPC Server: Disconnection detected
+2026-12-08 00:07:40.633 T:2820     info <general>: JSONRPC Server: New connection added
+2026-12-08 00:07:46.614 T:2820     info <general>: JSONRPC Server: Disconnection detected
+2026-12-08 00:07:48.767 T:19785    info <general>: Process - eof reading from demuxer
+2026-12-08 00:07:48.768 T:19785    info <general>: CVideoPlayer::OnExit()
+2026-12-08 00:07:48.768 T:19785    info <general>: VideoPlayer: eof, waiting for queues to empty
+2026-12-08 00:07:48.769 T:19785    info <general>: Closing stream player 2
+2026-12-08 00:07:48.769 T:19785    info <general>: waiting for video thread to exit
+2026-12-08 00:07:48.796 T:19834    info <general>: thread end: video_thread
+2026-12-08 00:07:48.797 T:19785    info <general>: deleting video codec
+2026-12-08 00:07:48.853 T:20072    info <general>: Deleting settings information for files /var/lib/kodi/4k30-mandel10.mp4
+2026-12-08 00:07:48.888 T:1292     info <general>: CVideoPlayer::CloseFile()
+2026-12-08 00:07:49.025 T:1292     info <general>: VideoPlayer: waiting for threads to exit
+2026-12-08 00:07:49.025 T:1292     info <general>: VideoPlayer: finished waiting
+2026-12-08 00:07:49.026 T:1292     info <general>: CVideoPlayer::CloseFile()
+2026-12-08 00:07:49.026 T:1292     info <general>: VideoPlayer: waiting for threads to exit
+2026-12-08 00:07:49.026 T:1292     info <general>: VideoPlayer: finished waiting
+2026-12-08 00:08:32.851 T:2820     info <general>: JSONRPC Server: New connection added
+2026-12-08 00:08:32.923 T:1292     info <general>: VideoPlayer::OpenFile: /var/lib/kodi/1080-mandel8.mp4
+2026-12-08 00:08:32.924 T:20151    info <general>: Creating InputStream
+2026-12-08 00:08:32.945 T:20151    info <general>: Creating Demuxer
+2026-12-08 00:08:32.983 T:20151    info <general>: Opening stream: 0 source: 256
+2026-12-08 00:08:32.983 T:20151    info <general>: Creating video codec with codec id: 173
+2026-12-08 00:08:32.983 T:20151    info <general>: CDVDVideoCodecDRMPRIME::Open - using decoder HEVC (High Efficiency Video Coding)
+2026-12-08 00:08:32.998 T:20151    info <general>: Creating video thread
+2026-12-08 00:08:32.998 T:20157    info <general>: running thread: video_thread
+2026-12-08 00:08:33.157 T:1292     info <general>: CRendererDRMPRIME::Create format=0x3231564e modifier=0x0 size=1920x1080 linear10=false
+2026-12-08 00:08:33.186 T:1292     info <general>: CRendererDRMPRIME::Create findPlane=true
+2026-12-08 00:08:33.191 T:20151 warning <general>: CDVDMessageQueue(audio)::Put MSGQ_NOT_INITIALIZED
+2026-12-08 00:08:33.193 T:1292     info <general>: CVideoLayerBridgeDRMPRIME::Map fourcc=0x3231564e 1920x1080 planes=2 modifier=0x0 flags=0x0 crop=0+0
+2026-12-08 00:08:38.844 T:2820     info <general>: Skipped 168 duplicate messages..
+2026-12-08 00:08:38.844 T:2820     info <general>: JSONRPC Server: Disconnection detected
+2026-12-08 00:08:38.854 T:1292     info <general>: CVideoLayerBridgeDRMPRIME::Map fourcc=0x3231564e 1920x1080 planes=2 modifier=0x0 flags=0x0 crop=0+0
+2026-12-08 00:08:41.888 T:2820     info <general>: Skipped 91 duplicate messages..
+2026-12-08 00:08:41.888 T:2820     info <general>: JSONRPC Server: New connection added
+2026-12-08 00:08:41.921 T:1292     info <general>: CVideoLayerBridgeDRMPRIME::Map fourcc=0x3231564e 1920x1080 planes=2 modifier=0x0 flags=0x0 crop=0+0
+2026-12-08 00:08:47.881 T:2820     info <general>: Skipped 178 duplicate messages..
+2026-12-08 00:08:47.881 T:2820     info <general>: JSONRPC Server: Disconnection detected
+2026-12-08 00:08:47.888 T:1292     info <general>: CVideoLayerBridgeDRMPRIME::Map fourcc=0x3231564e 1920x1080 planes=2 modifier=0x0 flags=0x0 crop=0+0
+2026-12-08 00:08:52.902 T:20151    info <general>: Skipped 150 duplicate messages..
+2026-12-08 00:08:52.902 T:20151    info <general>: Process - eof reading from demuxer
+2026-12-08 00:08:52.902 T:20151    info <general>: CVideoPlayer::OnExit()
+2026-12-08 00:08:52.902 T:20151    info <general>: VideoPlayer: eof, waiting for queues to empty
+2026-12-08 00:08:52.902 T:20151    info <general>: Closing stream player 2
+2026-12-08 00:08:52.902 T:20151    info <general>: CDVDMessageQueue(video)::WaitUntilEmpty
+2026-12-08 00:08:52.921 T:1292     info <general>: CVideoLayerBridgeDRMPRIME::Map fourcc=0x3231564e 1920x1080 planes=2 modifier=0x0 flags=0x0 crop=0+0
+2026-12-08 00:08:53.021 T:20151    info <general>: Skipped 3 duplicate messages..
+2026-12-08 00:08:53.021 T:20151    info <general>: waiting for video thread to exit
+2026-12-08 00:08:53.021 T:20157    info <general>: thread end: video_thread
+2026-12-08 00:08:53.021 T:20151    info <general>: deleting video codec
+2026-12-08 00:08:53.055 T:20152    info <general>: Deleting settings information for files /var/lib/kodi/1080-mandel8.mp4
+2026-12-08 00:08:53.089 T:1292     info <general>: CVideoPlayer::CloseFile()
+2026-12-08 00:08:53.090 T:1292     info <general>: VideoPlayer: waiting for threads to exit
+2026-12-08 00:08:53.090 T:1292     info <general>: VideoPlayer: finished waiting
+2026-12-08 00:08:53.090 T:1292     info <general>: CVideoPlayer::CloseFile()
+2026-12-08 00:08:53.090 T:1292     info <general>: VideoPlayer: waiting for threads to exit
+2026-12-08 00:08:53.090 T:1292     info <general>: VideoPlayer: finished waiting
