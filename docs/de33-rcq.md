@@ -111,3 +111,27 @@ supprime pas, ce chantier devient le candidat principal et le point 4
   le vide, comme le décalage d'une page du bloc FBD l'a déjà montré.
 - Coût : chaque itération est un build noyau CI (~50 min) plus un cycle
   d'installation sur le banc.
+
+## Page faults DE33 à l'arrêt de Kodi (mesuré 2026-12-17)
+
+Constat distinct du chantier RCQ, et **antérieur** à lui : sur les deux bancs
+H618 en 7.3.6, arrêter `kodi-gbm` alors que le CRTC est déjà inactif (Kodi a
+éteint l'écran par `powermanagement.displaysoff`) produit une rafale de page
+faults `sun50i-iommu` (`master 0`, `dir rd`) à ~60 Hz, une par trame
+(`0xfc000000` sur Orange Pi Zero 3, `0xfe000000` sur H96 Max H618).
+
+Cause mesurée : `sun4i_framebuffer.c` utilise
+`drm_atomic_helper_commit_tail_rpm()`, donc `drm_atomic_helper_commit_planes()`
+avec `DRM_PLANE_COMMIT_ACTIVE_ONLY`. Quand le CRTC est inactif, le helper saute
+la désactivation du plan GUI (plan 45) provoquée par le retrait du framebuffer
+à la fermeture du fd DRM ; la couche UI reste programmée dans le DE33 avec
+l'ancienne IOVA (démappée), puis la restauration fbdev réactive le CRTC et ne
+reprogramme que le plan 41. Le moteur relit l'adresse morte à chaque trame.
+
+Le correctif est sur `dev-h618-4k` (pas sur cette branche) :
+`0004-drm-sun4i-stop-mixer-layers-on-crtc-disable.patch` (commit `7b3ccd8`,
+backlog `147b81e`) ajoute un hook `disable()` aux ops du moteur, appelé depuis
+`sun4i_crtc_atomic_disable()`, qui écrit `ATTR=0` sur toutes les couches du
+CRTC. Il est **sauté quand `uses_rcq` est vrai** : ce chantier RDMA/RCQ n'est
+donc ni modifié ni prérequis. Reste à builder via la CI arm64, déployer sur
+les deux bancs et rejouer le scénario trois fois (attendu : 0 faute).
