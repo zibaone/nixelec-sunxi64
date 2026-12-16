@@ -1,0 +1,211 @@
+From: nixelec <nixelec@localhost>
+Subject: [PATCH] drm/sun4i: stop the mixer layers when the CRTC is disabled
+
+sun4i_framebuffer.c installe drm_atomic_helper_commit_tail_rpm(), qui
+commite les plans avec DRM_PLANE_COMMIT_ACTIVE_ONLY. Des que le CRTC est
+inactif, le helper saute toute mise a jour des plans, y compris leur
+desactivation.
+
+Scenario mesure le 2026-12-17 sur les bancs H618 Orange Pi Zero 3 et H96
+Max H618 (noyau 7.3.6):
+Kodi eteint l'ecran (powermanagement.displaysoff=10 min) par un commit
+ACTIVE=0 sur le CRTC sans detacher son plan GUI (plan 45 sur le mixer 0),
+puis son processus s'arrete (service CEC sur hotplug, ou systemctl stop).
+La fermeture du fd DRM retire le framebuffer du plan
+(drm_framebuffer_remove) par un commit de desactivation que le helper
+saute puisque le CRTC est inactif : le plan est desactive cote logiciel,
+son IOVA est demappe, mais la couche UI du DE33 reste programmee avec
+cette adresse. Le commit de restauration du client fbdev (drm_client_dev_restore)
+reactive ensuite le CRTC ; le plan n'est plus reprogramme et le DE33
+relit l'IOVA demappe a chaque trame (~60 Hz, 0xfc000000 sur la Zero 3
+et 0xfe000000 sur le H96 Max), produisant la rafale de page faults sun50i-iommu
+(master 0, dir rd). Le meme enchainement se reproduit a volonte en
+abaissant powermanagement.displaysoff a 1 min, puis stop kodi-gbm : 0
+faute tant que le CRTC est actif, 152 fautes en 2,5 s sur la Zero 3 et
+135 en 2,2 s sur le H96 Max avec le CRTC inactif.
+
+Ajoute un callback disable() aux operations du moteur, appele depuis
+sun4i_crtc_atomic_disable(), et l'implemente dans le mixer sun8i en
+ecrivant ATTR=0 pour toutes les couches du CRTC. Le commit qui reactive
+le CRTC ajoute ses plans visibles (drm_atomic_add_affected_planes) et les
+reprogramme ; le v35x (RCQ) n'est pas touche.
+
+Signed-off-by: nixelec <nixelec@localhost>
+
+---
+diff --git a/drivers/gpu/drm/sun4i/sun4i_crtc.c b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+@@ -127,6 +127,18 @@
+ 
+ 	DRM_DEBUG_DRIVER("Disabling the CRTC\n");
+ 
++	/*
++	 * sun4i_framebuffer.c uses drm_atomic_helper_commit_tail_rpm(), so
++	 * planes are committed with DRM_PLANE_COMMIT_ACTIVE_ONLY. A plane
++	 * whose framebuffer is removed while our CRTC is inactive (last DRM
++	 * client closing its fd) is skipped by the atomic helper and its
++	 * layer would stay enabled in the display engine with an IOVA that
++	 * is then unmapped. Stop the engine layers before turning the TCON
++	 * off; the commit enabling the CRTC again reprograms the visible
++	 * planes.
++	 */
++	sunxi_engine_disable(scrtc->engine, crtc);
++
+ 	sun4i_tcon_set_status(scrtc->tcon, encoder, false);
+ 
+ 	drm_crtc_vblank_off(crtc);
+diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.c b/drivers/gpu/drm/sun4i/sun8i_mixer.c
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.c
+@@ -479,6 +479,38 @@
+ 			 interlaced ? "on" : "off");
+ }
+ 
++static void sun8i_mixer_disable(struct sunxi_engine *engine,
++				struct drm_crtc *crtc)
++{
++	struct sun8i_mixer *mixer = engine_to_sun8i_mixer(engine);
++	struct drm_plane *plane;
++
++	/* v35x DE: the RCQ datapath owns the layer registers. */
++	if (mixer->cfg->uses_rcq)
++		return;
++
++	/*
++	 * commit_tail_rpm() commits planes with DRM_PLANE_COMMIT_ACTIVE_ONLY:
++	 * while the CRTC is inactive, the core helper skips every plane
++	 * update, including a plane disabled because its framebuffer is
++	 * removed when the last DRM client closes its fd. Clear every layer
++	 * now so the DE cannot keep fetching an IOVA that is about to be
++	 * unmapped, and the next CRTC enable reprograms the visible planes
++	 * (drm_atomic_add_affected_planes() adds them to the modeset).
++	 */
++	drm_for_each_plane(plane, crtc->dev) {
++		struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
++
++		if (!(plane->possible_crtcs & drm_crtc_mask(crtc)))
++			continue;
++
++		if (layer->type == SUN8I_LAYER_TYPE_UI)
++			sun8i_ui_layer_disable(layer);
++		else
++			sun8i_vi_layer_disable(layer);
++	}
++}
++
+ static void sun8i_mixer_vblank_quirk(struct sunxi_engine *engine,
+ 				     unsigned int cur_line)
+ {
+@@ -507,6 +539,7 @@
+ 
+ static const struct sunxi_engine_ops sun8i_engine_ops = {
+ 	.commit			= sun8i_mixer_commit,
++	.disable		= sun8i_mixer_disable,
+ 	.layers_init		= sun8i_layers_init,
+ 	.mode_set		= sun8i_mixer_mode_set,
+ 	.apply_color_correction	= sun8i_mixer_apply_color_correction,
+@@ -516,6 +549,7 @@
+ 
+ static const struct sunxi_engine_ops sun50i_engine_ops = {
+ 	.commit		= sun8i_mixer_commit,
++	.disable	= sun8i_mixer_disable,
+ 	.layers_init	= sun50i_layers_init,
+ 	.mode_set	= sun8i_mixer_mode_set,
+ };
+diff --git a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+--- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+@@ -26,7 +26,7 @@
+ #include "sun8i_ui_scaler.h"
+ #include "sun8i_vi_scaler.h"
+ 
+-static void sun8i_ui_layer_disable(struct sun8i_layer *layer)
++void sun8i_ui_layer_disable(struct sun8i_layer *layer)
+ {
+ 	u32 ch_base = sun8i_channel_base(layer);
+ 
+diff --git a/drivers/gpu/drm/sun4i/sun8i_ui_layer.h b/drivers/gpu/drm/sun4i/sun8i_ui_layer.h
+--- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.h
+@@ -49,6 +49,8 @@
+ struct sun8i_mixer;
+ struct sun8i_layer;
+ 
++void sun8i_ui_layer_disable(struct sun8i_layer *layer);
++
+ struct sun8i_layer *sun8i_ui_layer_init_one(struct drm_device *drm,
+ 					    enum drm_plane_type type,
+ 					    struct regmap *regs,
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+@@ -20,7 +20,7 @@
+ #include "sun8i_vi_layer.h"
+ #include "sun8i_vi_scaler.h"
+ 
+-static void sun8i_vi_layer_disable(struct sun8i_layer *layer)
++void sun8i_vi_layer_disable(struct sun8i_layer *layer)
+ {
+ 	u32 ch_base = sun8i_channel_base(layer);
+ 
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_layer.h b/drivers/gpu/drm/sun4i/sun8i_vi_layer.h
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.h
+@@ -54,6 +54,8 @@
+ struct sun8i_mixer;
+ struct sun8i_layer;
+ 
++void sun8i_vi_layer_disable(struct sun8i_layer *layer);
++
+ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
+ 					    enum drm_plane_type type,
+ 					    struct regmap *regs,
+diff --git a/drivers/gpu/drm/sun4i/sunxi_engine.h b/drivers/gpu/drm/sun4i/sunxi_engine.h
+--- a/drivers/gpu/drm/sun4i/sunxi_engine.h
++++ b/drivers/gpu/drm/sun4i/sunxi_engine.h
+@@ -63,6 +63,21 @@
+ 	void (*commit)(struct sunxi_engine *engine,
+ 		       struct drm_crtc *crtc,
+ 		       struct drm_atomic_commit *state);
++
++	/**
++	 * @disable:
++	 *
++	 * Called when the CRTC is being disabled. The engine must stop
++	 * fetching from its layers: the CRTC is switched off but a plane
++	 * that is disabled later, while the CRTC is inactive, is skipped
++	 * by drm_atomic_helper_commit_planes() (ACTIVE_ONLY), so its layer
++	 * would stay enabled with a buffer address that is about to be
++	 * unmapped.
++	 *
++	 * This function is optional.
++	 */
++	void (*disable)(struct sunxi_engine *engine,
++			struct drm_crtc *crtc);
+ 
+ 	/**
+ 	 * @layers_init:
+@@ -209,6 +224,22 @@
+ }
+ 
+ /**
++ * sunxi_engine_disable - Stop the engine layers
++ * @engine:	pointer to the engine
++ * @crtc:	the CRTC being disabled
++ *
++ * Called from the CRTC atomic_disable hook so the engine stops fetching
++ * from any layer that the atomic helper would otherwise leave programmed
++ * (planes on an inactive CRTC are committed with ACTIVE_ONLY).
++ */
++static inline void
++sunxi_engine_disable(struct sunxi_engine *engine, struct drm_crtc *crtc)
++{
++	if (engine->ops && engine->ops->disable)
++		engine->ops->disable(engine, crtc);
++}
++
++/**
+  * sunxi_engine_mode_set - Inform engine of a new mode
+  * @engine:	pointer to the engine
+  * @mode:	new mode

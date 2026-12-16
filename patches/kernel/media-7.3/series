@@ -59,3 +59,4 @@ h616-vdec/media-cedrus-keep-the-references-tiled-behind-linear-capture-formats.p
 0003-di300-driver/0001-media-sunxi-Add-Allwinner-DI300-deinterlace-driver.patch
 0003-di300-driver/0002-media-sun8i-di-Don-t-sleep-while-waiting-for-coeffic.patch
 0006-di300-dt-node/0001-arm64-dts-allwinner-h616-Add-deinterlace-node.patch
+0004-drm-sun4i-stop-mixer-layers-on-crtc-disable.patch
