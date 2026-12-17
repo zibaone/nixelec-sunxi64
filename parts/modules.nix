@@ -244,6 +244,9 @@ let
         # Le pilote utilise strncpy sans inclure <linux/string.h> : le noyau
         # 7.3 n'analyse plus les déclarations implicites (CI 50039665237).
         "aic8800-7.3/0003-string-h.patch"
+        # cfg80211 7.x passe les callbacks de net_device à wireless_dev et
+        # retire probe_client ; adapter les signatures du pilote vendor.
+        "aic8800-7.3/0004-cfg80211-7.3-wdev.patch"
         "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
