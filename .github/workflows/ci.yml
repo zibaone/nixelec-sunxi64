@@ -330,7 +330,10 @@ jobs:
             .#packages.aarch64-linux.kernel-sunxi64-media-afbc \
             .#packages.aarch64-linux.kernel-sunxi64-media-afbc.modules \
             .#packages.aarch64-linux.kernel-sunxi64-media-afbc.dev \
-            .#packages.aarch64-linux.orangepizero3-media-afbc-toplevel > /tmp/kernel-media.paths
+            .#packages.aarch64-linux.orangepizero3-media-afbc-toplevel \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800 \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800.modules \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800.dev > /tmp/kernel-media.paths
           cat /tmp/kernel-media.paths
 
       - name: Push to the cache

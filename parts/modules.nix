@@ -349,6 +349,21 @@ in
     afbc = true;
   };
 
+  # Variante H96 #2 : la configuration Armbian 7.3 laisse `CONFIG_WLAN`
+  # désactivé, donc le backport AIC8800 pourtant présent dans
+  # `mediaVendorPatches` ne compile aucun `.ko` (`wlan0` n'existe pas, le
+  # supplicant part en `start-limit-hit`). Variante dédiée pour ne pas changer
+  # le noyau partagé des autres bancs 4K (H96 #3, Zero 3).
+  flake.packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800 = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "media";
+    afbc = true;
+    extraConfig = ''
+      CONFIG_WLAN=m
+      CONFIG_AIC8800_WLAN_SUPPORT=m
+    '';
+  };
+
   # Variantes par cible : changer le DTB change la dérivation, donc chacune a
   # la sienne. La Transpeed a son DTS dans l'arbre 7.3 ; le H96 non — son DTS
   # est un patch board de cette couche (`sunxi-7.0-h96-max`), vérifié
