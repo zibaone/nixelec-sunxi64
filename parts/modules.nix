@@ -362,6 +362,9 @@ in
       CONFIG_WLAN=m
       CONFIG_AIC_SDIO_WLAN_SUPPORT=y
       CONFIG_AIC8800_WLAN_SUPPORT=m
+      # Le sous-module Bluetooth n'est pas utilisé sur cette box et casse le
+      # build 7.3 sur `linux/of_gpio.h` (supprimé du noyau) — le retirer.
+      CONFIG_AIC8800_BTLPM_SUPPORT=n
       CONFIG_AIC_FW_PATH="/run/current-system/firmware/aic8800_sdio"
     '';
   };
