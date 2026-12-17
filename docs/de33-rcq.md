@@ -138,5 +138,10 @@ par la CI ARM native (`49942480283`, drv `fiwlb8…`, sorties poussées au cache
 `nixelec`) et installé en génération de boot sur les deux bancs (HavenOS
 `f97f993`, toplevels `lffy2ll…` / `g34slnz…`) : `extlinux` pointe le noyau
 patché, mais **`uname -r` et `/run/current-system` restent ceux de l'ancienne
-génération** tant qu'il n'y a pas eu de reboot. Le replay à 0 faute (3×) attend
-donc le reboot, qui nécessite l'accord de l'utilisateur.
+génération** tant qu'il n'y a pas eu de reboot. Après accord, la Zero 3 a
+rebouté dans `lffy2ll…` (`cmdline` et fermeture vérifiés) et **3 rejouages
+consécutifs ont donné 0 faute** (`/tmp/fault-fixed-{1,2,3}.log`, compteur
+`dmesg` à 0). La H96 #2, elle, n'est plus joignable après `systemctl reboot`
+(ni ARP, ni ICMP, ni SSH 15 min plus tard) : un contrôle/power-cycle local est
+nécessaire avant d'y rejouer le scénario ; aucun résultat n'est revendiqué
+pour cette carte.
