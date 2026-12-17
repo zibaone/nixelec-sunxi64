@@ -1,0 +1,17 @@
+rwnx_msg_tx.c utilise strncpy() sans inclure <linux/string.h>. En 7.3, le
+header n'est plus tire transitivement par les autres includes : la compilation
+echoue en -Werror=implicit-function-declaration.
+
+Echec mesure : run CI 47963266681, rwnx_msg_tx.c:4208.
+
+--- a/drivers/net/wireless/aic8800_sdio/aic8800_fdrv/rwnx_msg_tx.c
++++ b/drivers/net/wireless/aic8800_sdio/aic8800_fdrv/rwnx_msg_tx.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include "rwnx_msg_tx.h"
++#include <linux/string.h>
+ #include "rwnx_mod_params.h"
+ #include "reg_access.h"
+ #ifdef CONFIG_RWNX_BFMER
+ 

@@ -236,17 +236,20 @@ let
         # câblage kbuild ci-dessous pointe un Kconfig absent et `oldconfig`
         # tombe (CI 46513316307). Voir `aic8800-7.3/README.md`.
         "aic8800-7.3/3401-net-wireless-backport-aic8800-sdio-v2025_0926_91c9dae5-mm2.patch"
-        # Le Makefile vendor force `CONFIG_AIC8800_BTLPM_SUPPORT := m`, ce qui
-        # écrase le `=n` de la config et casse le build 7.3 sur
-        # `linux/of_gpio.h` (supprimé du noyau). On désactive le sous-module
-        # Bluetooth après le backport.
-        "aic8800-7.3/0002-disable-btlpm.patch"
-        # Le pilote utilise strncpy sans inclure <linux/string.h> : le noyau
-        # 7.3 n'analyse plus les déclarations implicites (CI 50039665237).
-        "aic8800-7.3/0003-string-h.patch"
-        # cfg80211 7.x passe les callbacks de net_device à wireless_dev et
-        # retire probe_client ; adapter les signatures du pilote vendor.
-        "aic8800-7.3/0004-cfg80211-7.3-wdev.patch"
+        # Série éprouvée de `spike/h618-7.3-4k` : c'est elle qui produisait
+        # le noyau de la génération 8sa7d… où `wlan0` fonctionnait sur la
+        # H96 #2. La réécrire à la main avait fait régresser le WiFi.
+        # Le Makefile vendor force le module Bluetooth, qui ne compile pas en
+        # 7.3 (`linux/of_gpio.h` supprimé) ; le WiFi n'en dépend pas.
+        "aic8800-btlpm-guard/0001-aic8800-disable-btlpm.patch"
+        # `strncpy()` sans <linux/string.h>, puis `strncpy()` supprimé en 7.3.
+        "aic8800-btlpm-guard/0002-aic8800-fdrv-string-include.patch"
+        "aic8800-btlpm-guard/0003-aic8800-fdrv-strscpy.patch"
+        # Port cfg80211/ieee80211 7.3 : ops key en wireless_dev, new_sta/
+        # del_sta en wdev, cookies mgmt_tx/RoC, link_addr, tdls aplati.
+        "aic8800-btlpm-guard/0004-aic8800-fdrv-cfg80211-73.patch"
+        "aic8800-btlpm-guard/0005-aic8800-fdrv-cfg80211-73-suite.patch"
+        "aic8800-btlpm-guard/0006-aic8800-tdls-ieee80211-73.patch"
         "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"

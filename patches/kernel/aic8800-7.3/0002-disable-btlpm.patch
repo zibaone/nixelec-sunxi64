@@ -1,9 +1,0 @@
-diff --git a/drivers/net/wireless/aic8800_sdio/Makefile b/drivers/net/wireless/aic8800_sdio/Makefile
---- a/drivers/net/wireless/aic8800_sdio/Makefile
-+++ b/drivers/net/wireless/aic8800_sdio/Makefile
-@@ -1,4 +1,4 @@
--CONFIG_AIC8800_BTLPM_SUPPORT := m
-+CONFIG_AIC8800_BTLPM_SUPPORT := n
- CONFIG_AIC8800_WLAN_SUPPORT := m
- CONFIG_AIC_SDIO_WLAN_SUPPORT := m
- 
