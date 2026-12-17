@@ -236,6 +236,11 @@ let
         # câblage kbuild ci-dessous pointe un Kconfig absent et `oldconfig`
         # tombe (CI 46513316307). Voir `aic8800-7.3/README.md`.
         "aic8800-7.3/3401-net-wireless-backport-aic8800-sdio-v2025_0926_91c9dae5-mm2.patch"
+        # Le Makefile vendor force `CONFIG_AIC8800_BTLPM_SUPPORT := m`, ce qui
+        # écrase le `=n` de la config et casse le build 7.3 sur
+        # `linux/of_gpio.h` (supprimé du noyau). On désactive le sous-module
+        # Bluetooth après le backport.
+        "aic8800-7.3/0002-disable-btlpm.patch"
         "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
