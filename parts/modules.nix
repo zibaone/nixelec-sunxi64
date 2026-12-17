@@ -360,7 +360,9 @@ in
     afbc = true;
     extraConfig = ''
       CONFIG_WLAN=m
+      CONFIG_AIC_SDIO_WLAN_SUPPORT=y
       CONFIG_AIC8800_WLAN_SUPPORT=m
+      CONFIG_AIC_FW_PATH="/run/current-system/firmware/aic8800_sdio"
     '';
   };
 
