@@ -14,6 +14,7 @@ session or two, `L` more.
 |---|---|---|
 | **P1/M** | 49 (safe CEC module reload) | the current last-resort rung can require a cold boot on a headless board |
 | **P2/S** | 2 (upstream PR text), 24 (verify the real cache) | cheap, removes a recurring doubt or a permanent warning |
+| **P2/M** | 73 (DE33 FBD address latch v1) | A/B 17/12 sur `.28` : ~28,8 commits/s en `wait_vblank=Y` contre ~48,4 en `N`, IRQ cedrus ~49/s, 0 faute. Latch `latch=N` par defaut : event publie au flush apres arming, adresse FBD ecrite dans le thread IRQ TCON avant liberation de l'event ; config changes et disable sur le chemin lent. Branche `fbd-latch-v1-clean` (base avant `8cedf6a` pour isoler du correctif WiFi AIC8800 en cours). |
 | **P2/S** | 71 (DE33 page faults when Kodi stops with an inactive CRTC) | fix staged; one arm64 kernel build and a bench replay away |
 | **P2/M** | 1 (`ntp-after-wifi`) | functional gap on a cold boot |
 | **P2/S** | 51, 52 (RX checksum flag, stable MAC on the Transpeed) | the driver still advertises a verification it does not perform, and a random MAC per boot defeats any DHCP reservation |
