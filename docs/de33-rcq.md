@@ -133,5 +133,10 @@ Le correctif est sur `dev-h618-4k` (pas sur cette branche) :
 backlog `147b81e`) ajoute un hook `disable()` aux ops du moteur, appelé depuis
 `sun4i_crtc_atomic_disable()`, qui écrit `ATTR=0` sur toutes les couches du
 CRTC. Il est **sauté quand `uses_rcq` est vrai** : ce chantier RDMA/RCQ n'est
-donc ni modifié ni prérequis. Reste à builder via la CI arm64, déployer sur
-les deux bancs et rejouer le scénario trois fois (attendu : 0 faute).
+donc ni modifié ni prérequis. Le noyau `media-afbc` correspondant est construit
+par la CI ARM native (`49942480283`, drv `fiwlb8…`, sorties poussées au cache
+`nixelec`) et installé en génération de boot sur les deux bancs (HavenOS
+`f97f993`, toplevels `lffy2ll…` / `g34slnz…`) : `extlinux` pointe le noyau
+patché, mais **`uname -r` et `/run/current-system` restent ceux de l'ancienne
+génération** tant qu'il n'y a pas eu de reboot. Le replay à 0 faute (3×) attend
+donc le reboot, qui nécessite l'accord de l'utilisateur.
