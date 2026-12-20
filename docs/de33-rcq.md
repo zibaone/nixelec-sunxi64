@@ -41,6 +41,10 @@ event de flip publié », et pour traiter toutes les couches armées.
 - Configuration FBD statique identique, nouvelle adresse DMA uniquement.
 - Toute modification de configuration passe par le chemin lent, avec
   `wait_vblank` **ou** `latch` actif (`afbc_wait_vblank || afbc_latch`).
+- La clé de configuration FBD (`fmt_seq`, `vendor_align`, `ovl_src`,
+  `in_fmt`, `sbs`, `color_bsp`) et `bg_color` sont mémorisées **par couche**
+  dans `afbc_cache` ; `latch_ok` les compare explicitement. Le cache n'est
+  mis à jour qu'après la programmation complète des registres statiques.
 - Transition AFBC → linéaire : `sun50i_afbc_disable()` explicite dans la
   branche linéaire de `sun8i_vi_layer_atomic_update()`.
 - État d'armement par couche (`afbc_cache`), pas global.
