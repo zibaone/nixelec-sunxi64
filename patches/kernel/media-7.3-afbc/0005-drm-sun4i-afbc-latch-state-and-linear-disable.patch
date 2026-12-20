@@ -1,0 +1,236 @@
+Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> linear.
+
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+@@ -7,6 +7,7 @@
+ #define _SUN8I_MIXER_H_
+ 
+ #include <linux/clk.h>
++#include <linux/list.h>
+ #include <linux/regmap.h>
+ #include <linux/reset.h>
+ #include <drm/drm_plane.h>
+@@ -284,6 +285,10 @@
+ 	void		*vbwork;	/* struct sun50i_afbc_vbwork */
+ 	dma_addr_t	pending_addr;
+ 	bool		pending;
++	/* Latch v2 : etat d'adresse pendante par couche. */
++	struct list_head latch_node;
++	dma_addr_t	latch_addr;
++	bool		latch_armed;
+ };
+ 
+ struct sun8i_layer {
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+@@ -311,6 +311,10 @@
+ 		sun8i_vi_layer_prepare_non_linear(layer);
+ 		sun50i_afbc_atomic_update(layer, plane);
+ 	} else {
++		/* FBD is outside GLOBAL_DBUFF : clear it on AFBC -> linear. */
++		if (layer->afbc_cache.valid)
++			sun50i_afbc_disable(layer);
++
+ 		sun8i_vi_layer_update_attributes(layer, plane);
+ 		sun8i_vi_layer_update_coord(layer, plane, false);
+ 		sun8i_vi_layer_update_buffer(layer, plane);
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.c
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+@@ -136,10 +136,7 @@
+ MODULE_PARM_DESC(latch, "Latcher l'adresse FBD dans le thread IRQ TCON (v1)");
+ 
+ static DEFINE_SPINLOCK(afbc_latch_lock);
+-static struct regmap *latch_regs;
+-static u32 latch_base;
+-static u64 latch_addr;
+-static bool latch_armed;
++static LIST_HEAD(afbc_latch_layers);
+ 
+ bool sun50i_afbc_latch_enabled(void)
+ {
+@@ -147,30 +144,47 @@
+ }
+ EXPORT_SYMBOL_GPL(sun50i_afbc_latch_enabled);
+ 
+-bool sun50i_afbc_latch_take(struct regmap **regs, u32 *base, u64 *addr)
+-{
++/* Consumer les adresses armees pour ce vblank, avant l'event de flip.
++ * Le verrou est garde pendant les ecritures MMIO : un desarmement
++ * concurrent ne peut pas laisser une entree avec une adresse perimee.
++ * Ordre de verrouillage : afbc_latch_lock puis regmap (jamais l'inverse).
++ */
++void sun50i_afbc_latch_write_all(void)
++{
++	struct sun8i_afbc_cache *cache, *next;
++	struct sun8i_layer *layer;
+ 	unsigned long flags;
+-	bool armed;
++	dma_addr_t addr;
++	u32 base;
+ 
+ 	spin_lock_irqsave(&afbc_latch_lock, flags);
+-	armed = latch_armed;
+-	if (armed) {
+-		*regs = latch_regs;
+-		*base = latch_base;
+-		*addr = latch_addr;
+-		latch_armed = false;
++	list_for_each_entry_safe(cache, next, &afbc_latch_layers, latch_node) {
++		layer = container_of(cache, struct sun8i_layer, afbc_cache);
++		addr = cache->latch_addr;
++		base = sun50i_afbc_get_base(layer);
++
++		list_del_init(&cache->latch_node);
++		cache->latch_armed = false;
++
++		regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
++			     lower_32_bits(addr));
++		regmap_write(layer->regs, SUN50I_FBD_HADDR(base),
++			     upper_32_bits(addr));
+ 	}
+ 	spin_unlock_irqrestore(&afbc_latch_lock, flags);
+-	return armed;
+-}
+-EXPORT_SYMBOL_GPL(sun50i_afbc_latch_take);
+-
+-void sun50i_afbc_latch_disarm(void)
+-{
++}
++EXPORT_SYMBOL_GPL(sun50i_afbc_latch_write_all);
++
++void sun50i_afbc_latch_disarm(struct sun8i_layer *layer)
++{
++	struct sun8i_afbc_cache *cache = &layer->afbc_cache;
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&afbc_latch_lock, flags);
+-	latch_armed = false;
++	if (cache->latch_armed) {
++		list_del_init(&cache->latch_node);
++		cache->latch_armed = false;
++	}
+ 	spin_unlock_irqrestore(&afbc_latch_lock, flags);
+ }
+ EXPORT_SYMBOL_GPL(sun50i_afbc_latch_disarm);
+@@ -182,6 +196,8 @@
+  * worker de commit pendant une periode de trame.
+  */
+ static bool afbc_vblank_work;
++module_param_named(vblank_work, afbc_vblank_work, bool, 0644);
++MODULE_PARM_DESC(vblank_work, "Programmer le FBD via drm_vblank_work (immediat, count=0)");
+ module_param_named(wait_vblank, afbc_wait_vblank, bool, 0644);
+ MODULE_PARM_DESC(wait_vblank, "Attendre le debut du vblank avant de programmer le bloc FBD");
+ 
+@@ -374,16 +390,17 @@
+ 	}
+ }
+ 
+-static void sun50i_afbc_latch_arm(struct sun8i_layer *layer, u32 base,
++static void sun50i_afbc_latch_arm(struct sun8i_layer *layer,
+ 				  dma_addr_t addr)
+ {
++	struct sun8i_afbc_cache *cache = &layer->afbc_cache;
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&afbc_latch_lock, flags);
+-	latch_regs = layer->regs;
+-	latch_base = base;
+-	latch_addr = addr;
+-	latch_armed = true;
++	if (!cache->latch_armed)
++		list_add_tail(&cache->latch_node, &afbc_latch_layers);
++	cache->latch_addr = addr;
++	cache->latch_armed = true;
+ 	spin_unlock_irqrestore(&afbc_latch_lock, flags);
+ }
+ 
+@@ -460,9 +477,13 @@
+ 		   cache->crop_y == (state->src.y1 >> 16);
+ 
+ 	if (latch_ok) {
+-		sun50i_afbc_latch_arm(layer, base, dma_addr);
+-	} else if (afbc_wait_vblank && !afbc_vblank_work && state->crtc) {
+-		drm_crtc_wait_one_vblank(state->crtc);
++		sun50i_afbc_latch_arm(layer, dma_addr);
++	} else {
++		/* Le chemin lent ne doit pas laisser une adresse armee. */
++		sun50i_afbc_latch_disarm(layer);
++		if ((afbc_wait_vblank || afbc_latch) &&
++		    !afbc_vblank_work && state->crtc)
++			drm_crtc_wait_one_vblank(state->crtc);
+ 	}
+ 
+ 	if (afbc_vblank_work && state->crtc && !latch_ok) {
+@@ -545,7 +566,7 @@
+ 			val |= SUN50I_FBD_FMT_SBS1(1);
+ 			val |= SUN50I_FBD_FMT_SBS0(1);
+ 			break;
+-	}
++		}
+ 	switch (format->format) {
+ 	case DRM_FORMAT_RGBA8888:
+ 		val |= SUN50I_FBD_FMT_YUV_TRAN;
+@@ -623,7 +644,7 @@
+ 		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(512) |
+ 			     SUN50I_FBD_DEFAULT_COLOR1_VB(512);
+ 		break;
+-	}
++		}
+ 	/*
+ 	 * Surcharges de diagnostic : le BSP derive SBS et format d'entree de
+ 	 * l'en-tete AFBC du tampon (de_fbd_get_info, de_fbd_atw.c), pas du
+@@ -710,7 +731,7 @@
+ {
+ 	u32 base = sun50i_afbc_get_base(layer);
+ 
+-	sun50i_afbc_latch_disarm();
++	sun50i_afbc_latch_disarm(layer);
+ 
+ 	if (layer->afbc_cache.vbwork)
+ 		drm_vblank_work_cancel_sync(
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.h
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.h
+@@ -82,11 +82,10 @@
+ 
+ struct sun8i_layer;
+ struct drm_plane;
+-struct regmap;
+ 
+ bool sun50i_afbc_latch_enabled(void);
+-bool sun50i_afbc_latch_take(struct regmap **regs, u32 *base, u64 *addr);
+-void sun50i_afbc_latch_disarm(void);
++void sun50i_afbc_latch_write_all(void);
++void sun50i_afbc_latch_disarm(struct sun8i_layer *layer);
+ 
+ bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
+ 				      u32 format, u64 modifier);
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
+@@ -915,22 +915,16 @@
+ 	return HRTIMER_NORESTART;
+ }
+ 
+-/* Latch v1 : ecrire l'adresse FBD avant de liberer l'event de flip.
+- * Le regmap MMIO prend un spinlock : ce thread s'execute en contexte process,
+- * pas dans le handler IRQ ou le spinlock pourrait deadlocker. */
++/* Ecrire les adresses FBD avant de publier le vblank et l'event de flip.
++ * Le handler primaire reste court ; le regmap MMIO utilise un spinlock
++ * IRQ-safe, le thread sert a l'ordre et a traiter toutes les couches. */
+ static irqreturn_t sun4i_tcon_latch_thread(int irq, void *private)
+ {
+ 	struct sun4i_tcon *tcon = private;
+ 	struct drm_device *drm = tcon->drm;
+ 	struct sun4i_crtc *scrtc = tcon->crtc;
+-	struct regmap *regs;
+-	u32 base;
+-	u64 addr;
+-
+-	if (sun50i_afbc_latch_take(&regs, &base, &addr)) {
+-		regmap_write(regs, SUN50I_FBD_LADDR(base), lower_32_bits(addr));
+-		regmap_write(regs, SUN50I_FBD_HADDR(base), upper_32_bits(addr));
+-	}
++
++	sun50i_afbc_latch_write_all();
+ 
+ 	drm_crtc_handle_vblank(&scrtc->crtc);
+ 	sun4i_tcon_finish_page_flip(drm, scrtc);

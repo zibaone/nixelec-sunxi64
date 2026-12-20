@@ -72,9 +72,10 @@ let
       # commit d0add09) : 58 patches `h616-vdec/` dans l'ordre exact du
       # series.conf de la PR (VP9, P010 10 bits, AFBC H.265/VP9, VC-1,
       # MPEG-4, 6K, correctifs cedrus), puis les patches DI300 de cette
-      # couche. Base 7.3.6 + série Armbian 743 patches. Vérifié : 59 patches
-      # en `git apply` propre, 2 avec fuzz 2 (reset-VE, décalés par
-      # `cedrus-wait-dst-fences.patch` appliqué avant), aucun rejet.
+      # couche. Base 7.3.6 + série Armbian 743 patches. Vérifié : 61 patchs
+      # en `patch -p1 --fuzz=0` sur la base exacte, 0 rejet ; les deux patchs
+      # reset-VE ont été régénérés contre l'état réel après
+      # `cedrus-wait-dst-fences.patch` (plus aucun fuzz).
       mediaPatches = map (rel: "${patchDir}/media-7.3/${rel}") (
         builtins.filter (l: l != "") (
           lib.splitString "\n" (builtins.readFile "${patchDir}/media-7.3/series")
