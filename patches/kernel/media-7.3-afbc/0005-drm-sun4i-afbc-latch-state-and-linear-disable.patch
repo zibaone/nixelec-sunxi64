@@ -1,5 +1,4 @@
 Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> linear.
-
 --- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
 +++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
 @@ -7,6 +7,7 @@
@@ -10,7 +9,7 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
  #include <linux/regmap.h>
  #include <linux/reset.h>
  #include <drm/drm_plane.h>
-@@ -284,6 +285,10 @@
+@@ -284,6 +285,13 @@
  	void		*vbwork;	/* struct sun50i_afbc_vbwork */
  	dma_addr_t	pending_addr;
  	bool		pending;
@@ -18,6 +17,9 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
 +	struct list_head latch_node;
 +	dma_addr_t	latch_addr;
 +	bool		latch_armed;
++	/* Configuration statique effectivement programmee, par couche. */
++	u64		mode_key;
++	u32		bg_color;
  };
  
  struct sun8i_layer {
@@ -121,7 +123,17 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
  module_param_named(wait_vblank, afbc_wait_vblank, bool, 0644);
  MODULE_PARM_DESC(wait_vblank, "Attendre le debut du vblank avant de programmer le bloc FBD");
  
-@@ -374,16 +390,17 @@
+@@ -272,9 +288,6 @@
+  * tous les reglages qui entrent dans la programmation statique du bloc FBD,
+  * sinon une bascule a chaud ne reprogrammerait rien.
+  */
+-static u64 afbc_mode_applied = ~0ULL;
+-static u32 afbc_bg_applied = ~0U;
+-
+ static u64 sun50i_afbc_mode_key(void)
+ {
+ 	u64 key = afbc_fmt_seq;
+@@ -374,16 +387,17 @@
  	}
  }
  
@@ -144,7 +156,29 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
  	spin_unlock_irqrestore(&afbc_latch_lock, flags);
  }
  
-@@ -460,9 +477,13 @@
+@@ -413,11 +427,10 @@
+ 	 */
+ 
+ 	key = sun50i_afbc_mode_key();
+-	if (afbc_mode_applied != key || afbc_bg_applied != afbc_bg_color) {
+-		afbc_mode_applied = key;
+-		afbc_bg_applied = afbc_bg_color;
++	/* Etat par couche : un changement de reglages ne doit jamais rendre
++	 * une autre couche compatible avec le latch sur une config perimee. */
++	if (cache->mode_key != key || cache->bg_color != afbc_bg_color)
+ 		cache->valid = false;
+-	}
+ 
+ 	src_w = drm_rect_width(&state->src) >> 16;
+ 	src_h = drm_rect_height(&state->src) >> 16;
+@@ -454,15 +467,20 @@
+ 	latch_ok = afbc_latch && state->crtc &&
+ 		   layer->cfg->de_type == SUN8I_MIXER_DE33 &&
+ 		   !afbc_vblank_work && !afbc_rewrite_always && cache->valid &&
++		   cache->mode_key == key && cache->bg_color == afbc_bg_color &&
+ 		   cache->width == src_w && cache->height == src_h &&
+ 		   cache->format == format->format && cache->ctl == ctl &&
+ 		   cache->crop_x == (state->src.x1 >> 16) &&
  		   cache->crop_y == (state->src.y1 >> 16);
  
  	if (latch_ok) {
@@ -161,7 +195,7 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
  	}
  
  	if (afbc_vblank_work && state->crtc && !latch_ok) {
-@@ -545,7 +566,7 @@
+@@ -545,7 +563,7 @@
  			val |= SUN50I_FBD_FMT_SBS1(1);
  			val |= SUN50I_FBD_FMT_SBS0(1);
  			break;
@@ -170,7 +204,7 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
  	switch (format->format) {
  	case DRM_FORMAT_RGBA8888:
  		val |= SUN50I_FBD_FMT_YUV_TRAN;
-@@ -623,7 +644,7 @@
+@@ -623,7 +641,7 @@
  		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(512) |
  			     SUN50I_FBD_DEFAULT_COLOR1_VB(512);
  		break;
@@ -179,7 +213,16 @@ Latch v2 : etat par couche, desarmement sur chemin lent, FBD off sur AFBC -> lin
  	/*
  	 * Surcharges de diagnostic : le BSP derive SBS et format d'entree de
  	 * l'en-tete AFBC du tampon (de_fbd_get_info, de_fbd_atw.c), pas du
-@@ -710,7 +731,7 @@
+@@ -701,6 +719,8 @@
+ 	cache->ctl = ctl;
+ 	cache->crop_x = state->src.x1 >> 16;
+ 	cache->crop_y = state->src.y1 >> 16;
++	cache->mode_key = key;
++	cache->bg_color = afbc_bg_color;
+ 	cache->valid = true;
+ 	}
+ 
+@@ -710,7 +730,7 @@
  {
  	u32 base = sun50i_afbc_get_base(layer);
  
