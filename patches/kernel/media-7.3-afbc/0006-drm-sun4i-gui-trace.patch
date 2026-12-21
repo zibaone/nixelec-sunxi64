@@ -184,7 +184,7 @@ diff --git a/drivers/gpu/drm/sun4i/sun4i_gui_trace.c b/drivers/gpu/drm/sun4i/sun
 new file mode 100644
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun4i_gui_trace.c
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,105 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/* Instrumentation gatee des ecritures GUI/blender DE33.
 + * Desactivee par defaut : aucun printk ni travail supplementaire dans le
@@ -194,6 +194,7 @@ new file mode 100644
 +#include <linux/ktime.h>
 +#include <linux/module.h>
 +#include <linux/seq_file.h>
++#include <linux/slab.h>
 +#include <linux/spinlock.h>
 +#include <linux/stringify.h>
 +
@@ -260,15 +261,19 @@ new file mode 100644
 +
 +int sun4i_gui_trace_show(struct seq_file *m, void *v)
 +{
-+	struct sun4i_gui_trace_entry snap[SUN4I_GUI_TRACE_ENTRIES];
++	struct sun4i_gui_trace_entry *snap;
 +	unsigned int head, i, n;
 +	unsigned long flags;
++
++	snap = kmalloc(sizeof(*snap) * SUN4I_GUI_TRACE_ENTRIES, GFP_KERNEL);
++	if (!snap)
++		return -ENOMEM;
 +
 +	spin_lock_irqsave(&trace_lock, flags);
 +	head = trace_head;
 +	n = atomic64_read(&trace_seq) < SUN4I_GUI_TRACE_ENTRIES ?
 +	    (unsigned int)atomic64_read(&trace_seq) : SUN4I_GUI_TRACE_ENTRIES;
-+	memcpy(snap, trace, sizeof(snap));
++	memcpy(snap, trace, sizeof(*snap) * SUN4I_GUI_TRACE_ENTRIES);
 +	spin_unlock_irqrestore(&trace_lock, flags);
 +
 +	seq_puts(m, "seq ts_ns line kind chan ovl reg val\n");
@@ -281,6 +286,7 @@ new file mode 100644
 +			   e->seq, e->ts_ns, e->line, e->kind, e->chan,
 +			   e->ovl, e->reg, e->val);
 +	}
++	kfree(snap);
 +	return 0;
 +}
 +EXPORT_SYMBOL_GPL(sun4i_gui_trace_show);
