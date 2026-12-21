@@ -1,7 +1,9 @@
 # gui_trace — instrumentation DE33 GUI/blender
 
-> Statut : **préparée, non compilée, non déployée** (2026-12-21). Patch
-> `0006-drm-sun4i-gui-trace.patch`, branche `diag/gui-trace-20261221`.
+> Statut : **compilée (CI `50797625223`), déjà déployée une fois sur le Zero 3,
+> puis amendée pour lire la ligne TCON réelle ; cette révision n'est pas encore
+> compilée ni déployée** (2026-12-21). Patch `0006-drm-sun4i-gui-trace.patch`,
+> branche `diag/gui-trace-20261221`.
 
 ## Objet
 
@@ -35,9 +37,11 @@ echo N > /sys/module/sun4i_drm/parameters/gui_trace
 ```
 
 Chaque ligne du dump contient : `seq`, `ts_ns`, `line`, `kind`, `chan`, `ovl`,
-`reg`, `val`. `kind=0` est une couche UI, `kind=1` le blender. La ligne TCON
-est lue avant le retour anticipé du handler latch, donc disponible même avec
-`latch=Y`.
+`reg`, `val`. `kind=0` est une couche UI, `kind=1` le blender. Le champ `line`
+est désormais lu directement dans `SUN4I_TCON_CUR_FRM_LINE_REG` (0xfc) au
+moment de chaque écriture tracée ; le regmap du TCON 0 est enregistré au bind.
+La valeur mise en cache par l'IRQ vblank reste comme repli si le regmap n'est
+pas encore disponible.
 
 ## Ce que le dump peut trancher
 
@@ -50,7 +54,7 @@ est lue avant le retour anticipé du handler latch, donc disponible même avec
 
 - Le tampon tourne : 512 entrées maximum, sans horodatage matériel externe.
 - Ce dump ne dit rien de l'image réelle : le contrôle visuel reste à l'opérateur.
-- Aucune compilation, CI, signature ou validation matérielle n'a été faite
-  pour ce patch.
+- `regmap_read` est appelé hors du spinlock du ring, mais sous le spinlock du
+  regmap MMIO ; le handler tracé reste en contexte process.
 - Le paramètre doit rester `N` en production ; cette instrumentation n'est pas
   un correctif.
