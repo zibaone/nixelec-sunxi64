@@ -2,3 +2,4 @@
 0002-drm-sun4i-de3-exposer-les-reglages-fbd-du-bsp.patch
 0004-drm-sun4i-fbd-address-latch.patch
 0005-drm-sun4i-afbc-latch-state-and-linear-disable.patch
+0006-drm-sun4i-gui-trace.patch
