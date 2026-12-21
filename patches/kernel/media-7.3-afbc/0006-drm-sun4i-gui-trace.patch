@@ -111,18 +111,29 @@ drm/sun4i: instrumentation gatee des ecritures GUI/blender (debug).
  #include "sun6i_mipi_dsi.h"
  #include "sun4i_tcon_dclk.h"
  #include "sun8i_tcon_top.h"
-@@ -953,6 +954,11 @@
- 			   SUN4I_TCON_GINT0_VBLANK_INT(1) |
+@@ -954,6 +955,11 @@
  			   SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT,
  			   0);
-+
+ 
 +	if (sun4i_gui_trace_enabled()) {
 +		regmap_read(tcon->regs, SUN4I_TCON_CUR_FRM_LINE_REG, &cur_pos);
 +		sun4i_gui_trace_set_line(cur_pos & 0xfff);
 +	}
- 
++
  	if (tcon->quirks->vblank_delay) {
  		hrtimer_start(&tcon->flip_timer, us_to_ktime(250), HRTIMER_MODE_REL);
+ 	} else if (sun50i_afbc_latch_enabled()) {
+@@ -1061,6 +1067,10 @@
+ 		dev_err(dev, "Couldn't create the TCON regmap\n");
+ 		return PTR_ERR(tcon->regs);
+ 	}
++
++	if (tcon->id == 0)
++		sun4i_gui_trace_set_line_source(tcon->regs,
++						SUN4I_TCON_CUR_FRM_LINE_REG);
+ 
+ 	if (!tcon->hw_preconfigured) {
+ 	/* Make sure the TCON is disabled and all IRQs are off */
 --- a/drivers/gpu/drm/sun4i/sun4i_drv.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_drv.c
 @@ -17,6 +17,7 @@
@@ -164,18 +175,21 @@ diff --git a/drivers/gpu/drm/sun4i/sun4i_gui_trace.h b/drivers/gpu/drm/sun4i/sun
 new file mode 100644
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun4i_gui_trace.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,18 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef SUN4I_GUI_TRACE_H
 +#define SUN4I_GUI_TRACE_H
 +
 +#include <linux/types.h>
 +
++struct regmap;
++
 +#define SUN4I_GUI_TRACE_UI	0
 +#define SUN4I_GUI_TRACE_BLEND	1
 +
 +void sun4i_gui_trace_reg(u8 kind, u8 chan, u8 ovl, u32 reg, u32 val);
 +void sun4i_gui_trace_set_line(u32 line);
++void sun4i_gui_trace_set_line_source(struct regmap *regs, u32 reg);
 +bool sun4i_gui_trace_enabled(void);
 +int sun4i_gui_trace_show(struct seq_file *m, void *v);
 +
@@ -184,7 +198,7 @@ diff --git a/drivers/gpu/drm/sun4i/sun4i_gui_trace.c b/drivers/gpu/drm/sun4i/sun
 new file mode 100644
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/sun4i_gui_trace.c
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,125 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/* Instrumentation gatee des ecritures GUI/blender DE33.
 + * Desactivee par defaut : aucun printk ni travail supplementaire dans le
@@ -193,6 +207,7 @@ new file mode 100644
 +#include <linux/atomic.h>
 +#include <linux/ktime.h>
 +#include <linux/module.h>
++#include <linux/regmap.h>
 +#include <linux/seq_file.h>
 +#include <linux/slab.h>
 +#include <linux/spinlock.h>
@@ -218,6 +233,8 @@ new file mode 100644
 +static DEFINE_SPINLOCK(trace_lock);
 +static atomic64_t trace_seq;
 +static u32 trace_line;
++static struct regmap *trace_tcon_regs;
++static u32 trace_line_reg;
 +static bool gui_trace;
 +module_param_named(gui_trace, gui_trace, bool, 0644);
 +MODULE_PARM_DESC(gui_trace, "Trace the DE33 GUI/blender MMIO writes (debug only)");
@@ -236,19 +253,36 @@ new file mode 100644
 +}
 +EXPORT_SYMBOL_GPL(sun4i_gui_trace_set_line);
 +
++void sun4i_gui_trace_set_line_source(struct regmap *regs, u32 reg)
++{
++	WRITE_ONCE(trace_line_reg, reg);
++	WRITE_ONCE(trace_tcon_regs, regs);
++}
++EXPORT_SYMBOL_GPL(sun4i_gui_trace_set_line_source);
++
 +void sun4i_gui_trace_reg(u8 kind, u8 chan, u8 ovl, u32 reg, u32 val)
 +{
 +	struct sun4i_gui_trace_entry *e;
++	struct regmap *regs;
 +	unsigned long flags;
++	u32 line = READ_ONCE(trace_line);
++	u32 pos;
 +
 +	if (!READ_ONCE(gui_trace))
 +		return;
++
++	/* Relever la ligne reelle au moment de l'ecriture, pas la ligne
++	 * mise en cache par le dernier IRQ vblank.
++	 */
++	regs = READ_ONCE(trace_tcon_regs);
++	if (regs && !regmap_read(regs, READ_ONCE(trace_line_reg), &pos))
++		line = pos & 0xfff;
 +
 +	spin_lock_irqsave(&trace_lock, flags);
 +	e = &trace[trace_head];
 +	e->seq = atomic64_inc_return(&trace_seq);
 +	e->ts_ns = ktime_get_ns();
-+	e->line = READ_ONCE(trace_line);
++	e->line = line;
 +	e->reg = reg;
 +	e->val = val;
 +	e->kind = kind;
