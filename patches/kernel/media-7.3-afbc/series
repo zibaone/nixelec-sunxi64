@@ -3,3 +3,4 @@
 0004-drm-sun4i-fbd-address-latch.patch
 0005-drm-sun4i-afbc-latch-state-and-linear-disable.patch
 0006-drm-sun4i-gui-trace.patch
+0007-drm-sun4i-ui-vblank.patch

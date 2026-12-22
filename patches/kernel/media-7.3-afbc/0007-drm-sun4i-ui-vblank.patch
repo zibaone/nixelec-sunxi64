@@ -1,0 +1,35 @@
+drm/sun4i: attendre un vblank avant de programmer la couche UI DE33.
+
+--- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+@@ -23,6 +23,20 @@
+ 
+ #include "sun8i_mixer.h"
+ #include "sun4i_gui_trace.h"
++
++/* DE33 ne declare pas GLOBAL_DBUFF et n'utilise pas RCQ sur H616 : les
++ * registres de la couche UI (ATTR/SIZE/OVL_SIZE/PITCH/TOP_LADDR) sont ecrits
++ * directement pendant le commit. Un changement d'adresse en pleine ligne
++ * active compose une meme trame avec deux buffers differents (stries
++ * horizontales, melange OSD/video). On attend donc un vblank avant de
++ * programmer la couche, comme le chemin lent du bloc FBD.
++ * Desactive par defaut uniquement pour permettre un A/B ; la valeur Y est
++ * le correctif.
++ */
++static bool ui_wait_vblank = true;
++module_param_named(ui_wait_vblank, ui_wait_vblank, bool, 0644);
++MODULE_PARM_DESC(ui_wait_vblank,
++		 "Attendre un vblank avant de programmer la couche UI DE33");
+ #include "sun8i_ui_layer.h"
+ #include "sun8i_ui_scaler.h"
+ #include "sun8i_vi_scaler.h"
+@@ -208,6 +222,9 @@
+ 	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state,
+ 									   plane);
+ 	struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
++
++	if (ui_wait_vblank && new_state->crtc && new_state->crtc->enabled)
++		drm_crtc_wait_one_vblank(new_state->crtc);
+ 
+ 	if (!new_state->crtc || !new_state->visible) {
+ 		sun8i_ui_layer_disable(layer);
