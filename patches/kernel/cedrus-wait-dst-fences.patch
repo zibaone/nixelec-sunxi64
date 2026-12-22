@@ -3,24 +3,27 @@ cedrus: wait for dma-buf read fences on the capture buffer before VPU programmin
 Without this wait, userspace (DRM PRIME importer) may still be reading
 the previous frame from the capture buffer while the VPU starts writing
 the next one, producing "timeout waiting for buffer" errors and missing
-frames.
+frames. A dma_resv_wait_timeout() timeout must abort the job instead of
+letting the VPU overwrite a buffer still read by the GPU.
 
 --- a/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
 +++ b/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
-@@ -13,6 +13,9 @@
+@@ -13,6 +13,10 @@
   * Marek Szyprowski, <m.szyprowski@samsung.com>
   */
  
 +#include <linux/dma-buf.h>
 +#include <linux/dma-resv.h>
++#include <linux/errno.h>
 +
  #include <media/v4l2-device.h>
  #include <media/v4l2-ioctl.h>
  #include <media/v4l2-event.h>
-@@ -22,6 +25,36 @@
+@@ -21,6 +25,42 @@
+ #include "cedrus.h"
  #include "cedrus_dec.h"
  #include "cedrus_hw.h"
- 
++
 +/*
 + * Wait for the fences attached to the capture buffer before writing to it:
 + * the buffer may still be in use by userspace (e.g. a DRM PRIME importer
@@ -41,23 +44,29 @@ frames.
 +
 +	ret = dma_resv_wait_timeout(dbuf->resv, DMA_RESV_USAGE_READ, true,
 +				    msecs_to_jiffies(500));
++	/* Un timeout n'est pas un succes : laisser le VPU programmer le job
++	 * ecraserait un buffer encore lu par le GPU. Retourner une erreur fait
++	 * terminer le job via v4l2_m2m_buf_done_and_job_finish(ERROR), comme
++	 * le chemin d'echec de setup.
++	 */
 +	if (ret == 0) {
-+		dev_warn(ctx->dev->dev, "timeout waiting for dst fences\n");
-+		return 0;
++		dev_warn_ratelimited(ctx->dev->dev,
++				     "timeout waiting for dst fences\n");
++		return -ETIMEDOUT;
 +	}
 +	if (ret < 0)
 +		return ret;
 +
 +	return 0;
 +}
-+
- void cedrus_device_run(void *priv)
+ 
+ static bool cedrus_is_mpeg4_part2(u32 pixelformat)
  {
- 	struct cedrus_ctx *ctx = priv;
-@@ -33,6 +66,16 @@
+@@ -39,6 +79,16 @@
+ 
  	run.src = v4l2_m2m_next_src_buf(ctx->fh.m2m_ctx);
  	run.dst = v4l2_m2m_next_dst_buf(ctx->fh.m2m_ctx);
- 
++
 +	error = cedrus_wait_dst_fences(ctx, run.dst);
 +	if (error) {
 +		v4l2_err(&ctx->dev->v4l2_dev,
@@ -67,7 +76,6 @@ frames.
 +						 VB2_BUF_STATE_ERROR);
 +		return;
 +	}
-+
+ 
  	/* Apply request(s) controls if needed. */
  	src_req = run.src->vb2_buf.req_obj.req;
- 
