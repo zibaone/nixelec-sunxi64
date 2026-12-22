@@ -27,13 +27,40 @@ drm/sun4i: attendre un vblank avant de programmer la couche UI DE33.
  #include "sun8i_ui_layer.h"
  #include "sun8i_ui_scaler.h"
  #include "sun8i_vi_scaler.h"
-@@ -208,6 +223,9 @@
+@@ -208,6 +223,36 @@
  	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state,
  									   plane);
  	struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
 +
-+	if (ui_wait_vblank && new_state->crtc && new_state->crtc->enabled)
-+		drm_crtc_wait_one_vblank(new_state->crtc);
++	if (ui_wait_vblank && new_state->crtc && new_state->crtc->enabled) {
++		/* Le chemin lent FBD attend deja un vblank pour toute couche
++		 * video AFBC mise a jour dans le meme commit : une seconde
++		 * attente serialisee sature la chane de flip et coupe le
++		 * signal HDMI. Ne pas la doubler.
++		 */
++		struct drm_plane *other;
++		bool fbd_wait = false;
++
++		drm_for_each_plane(other, state->dev) {
++			struct drm_plane_state *other_state;
++			struct sun8i_layer *other_layer;
++
++			if (other == plane)
++				continue;
++			other_state = drm_atomic_get_new_plane_state(state, other);
++			if (!other_state || !other_state->crtc || !other_state->visible ||
++			    !other_state->fb)
++				continue;
++			other_layer = plane_to_sun8i_layer(other);
++			if (other_layer->type == SUN8I_LAYER_TYPE_VI &&
++			    other_state->fb->modifier != DRM_FORMAT_MOD_LINEAR) {
++				fbd_wait = true;
++				break;
++			}
++		}
++		if (!fbd_wait)
++			drm_crtc_wait_one_vblank(new_state->crtc);
++	}
  
  	if (!new_state->crtc || !new_state->visible) {
  		sun8i_ui_layer_disable(layer);
