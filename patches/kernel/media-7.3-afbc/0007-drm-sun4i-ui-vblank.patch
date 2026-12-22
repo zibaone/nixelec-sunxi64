@@ -2,7 +2,11 @@ drm/sun4i: attendre un vblank avant de programmer la couche UI DE33.
 
 --- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
-@@ -23,6 +23,20 @@
+@@ -20,9 +20,24 @@
+ #include <drm/drm_gem_dma_helper.h>
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
++#include <drm/drm_vblank.h>
  
  #include "sun8i_mixer.h"
  #include "sun4i_gui_trace.h"
@@ -23,7 +27,7 @@ drm/sun4i: attendre un vblank avant de programmer la couche UI DE33.
  #include "sun8i_ui_layer.h"
  #include "sun8i_ui_scaler.h"
  #include "sun8i_vi_scaler.h"
-@@ -208,6 +222,9 @@
+@@ -208,6 +223,9 @@
  	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state,
  									   plane);
  	struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
