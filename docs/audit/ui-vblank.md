@@ -20,8 +20,11 @@ applique la même attente au plan UI.
 
 `sun8i_ui_layer_atomic_update()` attend un vblank via
 `drm_crtc_wait_one_vblank()` avant l'activation, la désactivation ou les
-écritures `ATTR/SIZE/OVL_SIZE/PITCH/TOP_LADDR`. Paramètre
-`ui_wait_vblank`, **activé par défaut (`Y`)**, exposé sous
+écritures `ATTR/SIZE/OVL_SIZE/PITCH/TOP_LADDR`, **sauf si une couche vidéo
+AFBC est déjà mise à jour dans le même commit** : le chemin lent FBD attend
+déjà un vblank, et deux attentes sérialisées ont provoqué une perte de signal
+HDMI (`j91zc2v…`) malgré `crtc-0 active=1`. Paramètre `ui_wait_vblank`,
+**activé par défaut (`Y`)**, exposé sous
 `/sys/module/sun8i_mixer/parameters/ui_wait_vblank` si le module est chargé.
 `N` permet un A/B immédiat sans rebuild.
 
