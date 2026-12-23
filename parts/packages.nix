@@ -131,6 +131,13 @@ in
       packages.bench = pkgs.callPackage ../packages/bench { };
       packages.fd6xx = inputs.nixelec-common.packages.${pkgs.stdenv.hostPlatform.system}.fd6xx;
 
+      # Outil de mesure du scaler DE33 : pose une mire NV12 ou P010 sur un
+      # plan overlay avec un facteur d'échelle explicite. C'est la preuve
+      # directe que les plans VI rouverts par `scaler_mask = 0x7` scannent
+      # réellement — Kodi rend en GL et laisse le plan à `fb=0` (mesuré le
+      # 2026-12-02).
+      packages.drm-planes-test = pkgs.callPackage ../packages/drm-planes-test { };
+
       # ── U-Boot de transport : variante netboot ──────────────────────────
       #
       # Le FEL plafonne à ~316 Ko/s (mesuré) : les 247 Mio du payload, c'est

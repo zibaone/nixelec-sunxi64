@@ -7,7 +7,10 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
 
     nixbian = {
-      url = "github:zibaone/nixbian";
+      # Spike 7.3 : la branche nixbian porte la plateforme sunxi64-edge sur
+      # linux-7.3.6 (Armbian v26.11.0-trunk.140). À remettre sur
+      # `github:zibaone/nixbian` (master) avant tout merge.
+      url = "github:zibaone/nixbian/spike/h618-7.3-4k";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -17,6 +20,18 @@
       url = "github:zibaone/nixelec-common";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
+    };
+
+    # Kodi + FFmpeg avec la demande V4L2 étatique. Le banc 4K en a besoin :
+    # `nixelec-sunxi64` ne porte pas le lecteur (il vit dans `nixelec-kiosk`
+    # côté flotte), mais une mesure d'affichage sans Kodi n'a pas de sens.
+    # La branche est celle du backport AFBC ; son nixpkgs est déjà notre pin,
+    # donc le Kodi construit ici est exactement celui du cache.
+    v4l2request = {
+      # 0016 : pool de rendu passe de 6 a 12 buffers pour absorber l'ecart
+      # entre decodeur et presentation. CI 49264042950 verte.
+      url = "github:zibaone/nix-v4l2-request/52e38887ef7c83d07e8c7510024fe68a8e3b95d7";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 

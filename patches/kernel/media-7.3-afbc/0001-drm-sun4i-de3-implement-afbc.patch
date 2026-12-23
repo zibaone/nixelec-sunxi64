@@ -1,0 +1,916 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zibao <zibaone@proton.me>
+Date: Sun, 29 Sep 2024 22:04:50 +1300
+Subject: drm: sun4i: de3: Implement AFBC support
+
+Buffers, compressed with AFBC, are supported by the DE3 and above, and
+are generally more efficient for memory transfers. Add support for them.
+
+Ce portage derive du patch 6.12 de Jernej Skrabec.
+
+Portage 7.3.6 du patch 6.12, aligne sur les trois points que la mesure du
+2026-12-02 a rendus necessaires (la version 2026 du meme travail, dans la
+serie LibreELEC, les confirme tous les trois) :
+
+  1. Base du decompresseur. DE3 le place a +0x300 dans le bloc de canal,
+     DE33 a **+0x5000** (le 6.12 renvoyait +0x4000, qui est l'adresse du
+     VSU : les ecritures AFBC detruisaient la configuration du scaler et
+     le commit KMS ne se terminait plus).
+  2. `SUN50I_FBD_FMT_SEQ` = 0x3210, l'ordre canonique de decompression des
+     blocs, que le 6.12 n'ecrivait pas.
+  3. `afbc_mask` dans la config de couche : DE33 ne fournit pas de
+     decompresseur sur tous les canaux physiques. H616 n'en a qu'un, sur
+     le canal 0. L'exposer partout fait choisir a Kodi un plan sans
+     decompresseur, et le DE se fige.
+
+Le patch 6.12 ecrasait aussi la hauteur de bloc (`val =` au lieu de
+`val |=`), corrige ici.
+
+Le parametre `ovl_src` (defaut 0) separe OVL_SIZE du reste de
+`vendor_align`. Le BSP l'ecrit depuis `chn_info->ovl_win`, qui est dans
+l'espace source (`de_rtmx_chn_calc_size` : `lay_win->width =
+crop32[i].width`, coordonnees converties ecran -> source), alors que notre
+valeur historique est la fenetre de sortie. Les deux ne coincident qu'en
+1:1, ce qui explique que la mesure 4K du 2026-12-05 ne pouvait pas les
+distinguer ; le parametre permet de trancher sur banc sans reconstruire le
+noyau. La mesure du 2026-12-06 a montre qu'il ne suffit pas : le 1080p10
+AFBC mis a l'echelle reste vert avec ovl_src=1. Le patch 0002 en fait le
+defaut et expose les autres ecarts au BSP.
+
+Cote integration, le driver 7.3 a deplace la creation des plans dans
+sun50i_planes.c et porte la config par couche (`layer->cfg`) : les
+signatures suivent, le programme de registres est inchange.
+
+Le bloc FBD n'est plus reecrit a chaque image : seule l'adresse change. La
+configuration statique (FMT_SEQ, SIZE, BLK_SIZE, crops, FMT, couleurs,
+CTL) est mise en cache par couche et n'est reecrite que lorsqu'elle
+change. Mesure du 2026-12-04 : image figee parfaitement propre, blocs de
+16x16 en flux continu ; une ecriture qui tombe au milieu d'un balayage
+suffit a casser quelques blocs.
+
+Signed-off-by: zibao <zibaone@proton.me>
+
+---
+diff --git a/drivers/gpu/drm/sun4i/Makefile b/drivers/gpu/drm/sun4i/Makefile
+--- a/drivers/gpu/drm/sun4i/Makefile
++++ b/drivers/gpu/drm/sun4i/Makefile
+@@ -21,7 +21,8 @@
+ 				   sun8i_vi_layer.o sun8i_ui_scaler.o \
+ 				   sun8i_vi_scaler.o sun8i_csc.o \
+ 				   sun55i_de.o \
+-				   sun50i_planes.o
++				   sun50i_planes.o \
++				   sun50i_afbc.o
+ 
+ sun4i-tcon-y			+= sun4i_crtc.o
+ sun4i-tcon-y			+= sun4i_tcon_dclk.o
+diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+new file mode 100644
+index 0000000000000..1d2447b2467d8
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+@@ -0,0 +1,474 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
++ */
++
++#include <linux/device.h>
++#include <linux/module.h>
++#include <drm/drm_blend.h>
++#include <drm/drm_vblank.h>
++#include <drm/drm_vblank_work.h>
++#include <drm/drm_fb_dma_helper.h>
++#include <drm/drm_framebuffer.h>
++#include <drm/drm_gem_dma_helper.h>
++#include <drm/drm_plane.h>
++#include <drm/drm_print.h>
++#include <uapi/drm/drm_fourcc.h>
++
++#include "sun50i_afbc.h"
++#include "sun8i_mixer.h"
++
++static u32 sun50i_afbc_get_base(struct sun8i_layer *layer)
++{
++	/*
++	 * DE33 : le bloc FBD est a channel * DE33_CH_SIZE + 0x5000, sans le
++	 * DE33_CH_BASE (0x1000) que porte sun8i_channel_base(). Ajouter ce
++	 * 0x1000 ecrit une page trop loin et rien ne latch (mesure du
++	 * 2026-12-03 : 0x1106000 lu a zero alors que le driver y ecrivait).
++	 */
++	if (layer->cfg->de_type == SUN8I_MIXER_DE33)
++		return layer->channel * DE33_CH_SIZE + SUN50I_AFBC_DE33_OFFSET;
++
++	return sun8i_channel_base(layer) + SUN50I_AFBC_DE3_OFFSET;
++}
++
++bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
++				      u32 format, u64 modifier)
++{
++	u64 mode;
++
++	if (modifier == DRM_FORMAT_MOD_INVALID)
++		return false;
++
++	if (modifier == DRM_FORMAT_MOD_LINEAR) {
++		if (format == DRM_FORMAT_YUV420_8BIT ||
++		    format == DRM_FORMAT_YUV420_10BIT ||
++		    format == DRM_FORMAT_Y210)
++			return false;
++		return true;
++	}
++
++	if (layer->cfg->de_type == SUN8I_MIXER_DE2)
++		return false;
++
++	/* DE33 ne fournit pas de decompresseur sur tous les canaux physiques :
++	 * seul BIT(0) en a un sur H616. Exposer l'AFBC sur un canal qui n'en a
++	 * pas fige le DE (commit KMS qui ne se termine jamais, mesure du jour). */
++	if (!(layer->cfg->afbc_mask & BIT(layer->channel)))
++		return false;
++
++	mode = AFBC_FORMAT_MOD_BLOCK_SIZE_16x16 |
++	       AFBC_FORMAT_MOD_SPARSE |
++	       AFBC_FORMAT_MOD_SPLIT;
++
++	switch (format) {
++	case DRM_FORMAT_RGBA8888:
++	case DRM_FORMAT_RGB888:
++	case DRM_FORMAT_RGB565:
++	case DRM_FORMAT_RGBA4444:
++	case DRM_FORMAT_RGBA5551:
++	case DRM_FORMAT_RGBA1010102:
++		mode |= AFBC_FORMAT_MOD_YTR;
++		break;
++	case DRM_FORMAT_YUYV:
++	case DRM_FORMAT_Y210:
++	case DRM_FORMAT_YUV420_8BIT:
++	case DRM_FORMAT_YUV420_10BIT:
++		break;
++	default:
++		return false;
++	}
++
++	return modifier == DRM_FORMAT_MOD_ARM_AFBC(mode);
++}
++
++/*
++ * Deux leviers de diagnostic, pour comparer a chaud avec la version amont
++ * (sun50i_afbc.c de la serie DE33) sans reconstruire le noyau :
++ *  - fmt_seq : valeur ecrite dans FBD_FMT_SEQ (0 = ne rien ecrire) ;
++ *  - rewrite_always : reecrire toute la configuration FBD a chaque image,
++ *    comme le fait la version amont, au lieu de la mettre en cache.
++ */
++static unsigned int afbc_fmt_seq = SUN50I_FBD_FMT_SEQ_CANONICAL;
++module_param_named(fmt_seq, afbc_fmt_seq, uint, 0644);
++MODULE_PARM_DESC(fmt_seq, "Valeur de FBD_FMT_SEQ (0 = ne pas ecrire)");
++
++static bool afbc_rewrite_always = false;
++module_param_named(rewrite_always, afbc_rewrite_always, bool, 0644);
++MODULE_PARM_DESC(rewrite_always, "Reecrire la configuration FBD a chaque image");
++
++/*
++ * Reglages retenus par defaut, mesures du 2026-12-05 sur OrangePi Zero 3 en
++ * 3840x2160@30, P010 AFBC :
++ *   - vendor_align=1   : BLK_SIZE sur les rangees de l'allocation, COLOR
++ *                        derives des profondeurs, OVL_SIZE en fenetre de
++ *                        sortie. Sans cela, grands blocs rouges scintillants.
++ *                        ovl_src=1 programme cette fenetre dans l'espace
++ *                        source, comme le BSP (cf. module_param plus bas) ;
++ *   - wait_vblank=1    : le bloc FBD n'est pas couvert par le double-buffering
++ *                        du mixer ; programme en pleine trame, l'adresse bascule
++ *                        au milieu du balayage et le bas de l'image est corrompu.
++ *   - rewrite_always=0 : reecrire la configuration complete dans la fenetre de
++ *                        blanking la deborde et mord sur le debut du balayage
++ *                        (pixels bruites residuels). Seule l'adresse change.
++ */
++
++/*
++ * Alignement sur le pilote constructeur (de_fbd_atw.c du BSP DE33) :
++ *  - BLK_SIZE compte les rangees de blocs de l'allocation, (hauteur + 4) / 16 ;
++ *  - OVL_SIZE vient de chn_info->ovl_win, c'est-a-dire de l'espace source
++ *    (de_rtmx_chn_calc_size) ; notre valeur historique (fenetre de sortie)
++ *    n'est indistinguable qu'en 1:1, d'ou le parametre ovl_src ;
++ *  - COLOR0/COLOR1 sont derives des profondeurs de composantes ;
++ *  - FBD_FMT_SEQ n'existe pas dans la structure de registres DE33.
++ */
++static bool afbc_wait_vblank = true;
++
++/*
++ * Variante sans attente bloquante : le bloc FBD est programme depuis une tache
++ * de vblank, qui s'execute au debut du blanking avant l'evenement de vblank
++ * qui clot le commit. Meme garantie que wait_vblank, sans immobiliser le
++ * worker de commit pendant une periode de trame.
++ */
++static bool afbc_vblank_work;
++module_param_named(wait_vblank, afbc_wait_vblank, bool, 0644);
++MODULE_PARM_DESC(wait_vblank, "Attendre le debut du vblank avant de programmer le bloc FBD");
++
++static bool afbc_vendor_align = true;
++module_param_named(vendor_align, afbc_vendor_align, bool, 0644);
++MODULE_PARM_DESC(vendor_align, "Suivre le BSP DE33 (BLK_SIZE, OVL_SIZE, COLOR, pas de FMT_SEQ)");
++
++/*
++ * OVL_SIZE du bloc FBD. Le BSP l'ecrit depuis chn_info->ovl_win, qui est dans
++ * l'espace source (de_rtmx_chn_calc_size : lay_win->width = crop32[i].width,
++ * coordonnees converties ecran -> source par de_vsu_calc_ovl_coord). Notre
++ * valeur historique (fenetre de sortie) n'est indistinguable qu'en 1:1 : des
++ * que la video est mise a l'echelle, le FBD est configure pour une fenetre
++ * plus grande que son image. Parametre de diagnostic pour trancher sur banc
++ * sans reconstruire le noyau.
++ */
++static bool afbc_ovl_src;
++module_param_named(ovl_src, afbc_ovl_src, bool, 0644);
++MODULE_PARM_DESC(ovl_src, "Programmer OVL_SIZE du FBD depuis la source (BSP) au lieu de la sortie");
++
++/* Force une reecriture quand la valeur du parametre change. */
++static unsigned int afbc_mode_applied = ~0U;
++
++/*
++ * Enveloppe de la tache de vblank : drm_vblank_work doit etre le premier
++ * membre pour que to_drm_vblank_work() retrouve la structure.
++ */
++struct sun50i_afbc_vbwork {
++	struct drm_vblank_work work;
++	struct sun8i_afbc_cache *cache;
++};
++
++static void sun50i_afbc_vblank_program(struct kthread_work *kwork)
++{
++	struct drm_vblank_work *work = to_drm_vblank_work(kwork);
++	struct sun50i_afbc_vbwork *vb =
++		container_of(work, struct sun50i_afbc_vbwork, work);
++	struct sun8i_afbc_cache *cache = vb->cache;
++	struct sun8i_layer *layer = cache->layer;
++	u32 base = sun50i_afbc_get_base(layer);
++
++	if (!cache->pending)
++		return;
++
++	cache->pending = false;
++	regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
++		     lower_32_bits(cache->pending_addr));
++	regmap_write(layer->regs, SUN50I_FBD_HADDR(base),
++		     upper_32_bits(cache->pending_addr));
++}
++
++void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
++			       struct drm_plane *plane)
++{
++	struct drm_plane_state *state = plane->state;
++	struct drm_framebuffer *fb = state->fb;
++	const struct drm_format_info *format = fb->format;
++	struct drm_gem_dma_object *gem;
++	struct sun8i_afbc_cache *cache = &layer->afbc_cache;
++	u32 base, val, src_w, src_h;
++	u32 def_color0, def_color1, ctl;
++	dma_addr_t dma_addr;
++	bool rewrite;
++
++	base = sun50i_afbc_get_base(layer);
++
++	/*
++	 * Le bloc FBD (base + 0x5000) est hors du jeu de registres de couche que
++	 * le mixer bascule via GLOBAL_DBUFF : une ecriture en pleine trame change
++	 * l'adresse de balayage au milieu de l'image et le decompresseur continue
++	 * avec un etat incoherent. En programmant juste apres le debut du vblank,
++	 * la trame active est balayee entierement avec la nouvelle configuration.
++	 * Mesure du 2026-12-05 : image figee correcte, bas de l'image corrompu des
++	 * qu'un nouveau tampon est programme.
++	 */
++	if (afbc_wait_vblank && !afbc_vblank_work && state->crtc)
++		drm_crtc_wait_one_vblank(state->crtc);
++
++	if (afbc_mode_applied != (afbc_fmt_seq |
++				  (afbc_vendor_align ? 0x80000000u : 0) |
++				  (afbc_ovl_src ? 0x40000000u : 0))) {
++		afbc_mode_applied = afbc_fmt_seq |
++				    (afbc_vendor_align ? 0x80000000u : 0) |
++				    (afbc_ovl_src ? 0x40000000u : 0);
++		cache->valid = false;
++	}
++
++	src_w = drm_rect_width(&state->src) >> 16;
++	src_h = drm_rect_height(&state->src) >> 16;
++
++	/*
++	 * La configuration statique du bloc FBD n'est reecrite que lorsqu'elle
++	 * change. La reecrire a chaque image fait tomber des ecritures au milieu
++	 * d'un balayage et le decompresseur relit alors un en-tete incoherent,
++	 * ce qui casse quelques blocs de 16x16. Mesure du 2026-12-04 : image
++	 * figee parfaitement propre (aucun commit, donc aucune reecriture),
++	 * blocs en flux continu.
++	 */
++	ctl = SUN50I_FBD_CTL_GLB_ALPHA(state->alpha >> 8) |
++	      SUN50I_FBD_CTL_CLK_GATE | SUN50I_FBD_CTL_FBD_EN;
++	if (!format->has_alpha)
++		ctl |= SUN50I_FBD_CTL_ALPHA_MODE_LAYER;
++	else if (state->alpha == DRM_BLEND_ALPHA_OPAQUE)
++		ctl |= SUN50I_FBD_CTL_ALPHA_MODE_PIXEL;
++	else
++		ctl |= SUN50I_FBD_CTL_ALPHA_MODE_COMBINED;
++
++	/* L'adresse du tampon doit etre programmee avant la reactivation du bloc
++	 * FBD, et non apres : dans l'ordre inverse le DE relance un balayage sur
++	 * l'ancienne adresse puis bascule en cours de trame, ce qui corrompt la
++	 * partie basse de l'image a chaque nouvelle image (mesure du 2026-12-05 :
++	 * image figee correcte, seule la lecture animee est affectee). */
++	gem = drm_fb_dma_get_gem_obj(fb, 0);
++	if (!gem)
++		return;
++
++	DRM_DEBUG_DRIVER("Using GEM @ %pad\n", &gem->dma_addr);
++	dma_addr = gem->dma_addr + fb->offsets[0];
++
++	if (afbc_vblank_work && state->crtc) {
++		struct sun50i_afbc_vbwork *vb = cache->vbwork;
++
++		if (!vb) {
++			cache->layer = layer;
++			vb = devm_kzalloc(regmap_get_device(layer->regs),
++					  sizeof(*vb), GFP_KERNEL);
++			if (!vb)
++				return;
++			vb->cache = cache;
++			cache->vbwork = vb;
++			drm_vblank_work_init(&vb->work, state->crtc,
++					     sun50i_afbc_vblank_program);
++		}
++		cache->pending_addr = dma_addr;
++		cache->pending = true;
++		drm_vblank_work_schedule(&vb->work, 0, false);
++	} else {
++		regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
++			     lower_32_bits(dma_addr));
++		regmap_write(layer->regs, SUN50I_FBD_HADDR(base),
++			     upper_32_bits(dma_addr));
++	}
++
++	rewrite = afbc_rewrite_always || !cache->valid || cache->width != src_w ||
++		  cache->height != src_h || cache->format != format->format ||
++		  cache->ctl != ctl ||
++		  cache->crop_x != (state->src.x1 >> 16) ||
++		  cache->crop_y != (state->src.y1 >> 16);
++
++	if (rewrite) {
++		/* Ordre canonique de decompression des blocs, comme la version 2026. */
++		if (afbc_fmt_seq && !afbc_vendor_align)
++			regmap_write(layer->regs, SUN50I_FBD_FMT_SEQ(base),
++				     afbc_fmt_seq);
++
++		val = SUN50I_FBD_SIZE_HEIGHT(src_h);
++		val |= SUN50I_FBD_SIZE_WIDTH(src_w);
++		regmap_write(layer->regs, SUN50I_FBD_SIZE(base), val);
++
++		val = SUN50I_FBD_BLK_SIZE_HEIGHT(afbc_vendor_align ?
++			      DIV_ROUND_UP(src_h + 4, 16) : DIV_ROUND_UP(src_h, 16));
++		val |= SUN50I_FBD_BLK_SIZE_WIDTH(DIV_ROUND_UP(src_w, 16));
++		regmap_write(layer->regs, SUN50I_FBD_BLK_SIZE(base), val);
++
++		val = SUN50I_FBD_SRC_CROP_TOP(0);
++		val |= SUN50I_FBD_SRC_CROP_LEFT(0);
++		regmap_write(layer->regs, SUN50I_FBD_SRC_CROP(base), val);
++
++		val = SUN50I_FBD_LAY_CROP_TOP(state->src.y1 >> 16);
++		val |= SUN50I_FBD_LAY_CROP_LEFT(state->src.x1 >> 16);
++		regmap_write(layer->regs, SUN50I_FBD_LAY_CROP(base), val);
++
++		/*
++		 * Default color is always set to white, in colorspace and bitness
++		 * that corresponds to used format. If it is actually used or not
++		 * depends on AFBC buffer. At least in Cedrus it can be turned on
++		 * or off.
++		 * NOTE: G and B channels are off by 1 (up). It's unclear if this
++		 * is because HW need such value or it is due to good enough code
++		 * in vendor driver and HW clips the value anyway.
++		 */
++		def_color0 = 0;
++		def_color1 = 0;
++
++		val = 0;
++		switch (format->format) {
++		case DRM_FORMAT_YUYV:
++		case DRM_FORMAT_YUV420_10BIT:
++			val |= SUN50I_FBD_FMT_SBS1(2);
++			val |= SUN50I_FBD_FMT_SBS0(1);
++			break;
++		case DRM_FORMAT_Y210:
++			val |= SUN50I_FBD_FMT_SBS1(3);
++			val |= SUN50I_FBD_FMT_SBS0(2);
++			break;
++		default:
++			val |= SUN50I_FBD_FMT_SBS1(1);
++			val |= SUN50I_FBD_FMT_SBS0(1);
++			break;
++	}
++	switch (format->format) {
++	case DRM_FORMAT_RGBA8888:
++		val |= SUN50I_FBD_FMT_YUV_TRAN;
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_RGBA_8888);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(255) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(255);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(256) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(256);
++		break;
++	case DRM_FORMAT_RGB888:
++		val |= SUN50I_FBD_FMT_YUV_TRAN;
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_RGB_888);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(0) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(255);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(256) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(256);
++		break;
++	case DRM_FORMAT_RGB565:
++		val |= SUN50I_FBD_FMT_YUV_TRAN;
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_RGB_565);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(0) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(31);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(64) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(32);
++		break;
++	case DRM_FORMAT_RGBA4444:
++		val |= SUN50I_FBD_FMT_YUV_TRAN;
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_RGBA_4444);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(15) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(15);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(16) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(16);
++		break;
++	case DRM_FORMAT_RGBA5551:
++		val |= SUN50I_FBD_FMT_YUV_TRAN;
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_RGBA_5551);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(1) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(31);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(32) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(32);
++		break;
++	case DRM_FORMAT_RGBA1010102:
++		val |= SUN50I_FBD_FMT_YUV_TRAN;
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_RGBA1010102);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(3) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(1023);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(1024) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(1024);
++		break;
++	case DRM_FORMAT_YUV420_8BIT:
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_YUV420);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(0) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(255);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(128) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(128);
++		break;
++	case DRM_FORMAT_YUYV:
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_YUV422);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(0) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(255);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(128) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(128);
++		break;
++	case DRM_FORMAT_YUV420_10BIT:
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_P010);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(0) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(1023);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(512) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(512);
++		break;
++	case DRM_FORMAT_Y210:
++		val |= SUN50I_FBD_FMT_IN_FMT(SUN50I_AFBC_P210);
++		def_color0 = SUN50I_FBD_DEFAULT_COLOR0_ALPHA(0) |
++			     SUN50I_FBD_DEFAULT_COLOR0_YR(1023);
++		def_color1 = SUN50I_FBD_DEFAULT_COLOR1_UG(512) |
++			     SUN50I_FBD_DEFAULT_COLOR1_VB(512);
++		break;
++	}
++	regmap_write(layer->regs, SUN50I_FBD_FMT(base), val);
++
++
++	if (afbc_vendor_align && !afbc_ovl_src) {
++		u32 ow = drm_rect_width(&state->dst);
++		u32 oh = drm_rect_height(&state->dst);
++
++		val = SUN50I_FBD_OVL_SIZE_HEIGHT(oh);
++		val |= SUN50I_FBD_OVL_SIZE_WIDTH(ow);
++	} else {
++		val = SUN50I_FBD_OVL_SIZE_HEIGHT(src_h);
++		val |= SUN50I_FBD_OVL_SIZE_WIDTH(src_w);
++	}
++	regmap_write(layer->regs, SUN50I_FBD_OVL_SIZE(base), val);
++
++	val = SUN50I_FBD_OVL_COOR_Y(0);
++	val |= SUN50I_FBD_OVL_COOR_X(0);
++	regmap_write(layer->regs, SUN50I_FBD_OVL_COOR(base), val);
++
++	regmap_write(layer->regs, SUN50I_FBD_OVL_BG_COLOR(base),
++		     SUN8I_MIXER_BLEND_COLOR_BLACK);
++	if (afbc_vendor_align) {
++		switch (format->format) {
++		case DRM_FORMAT_YUV420_10BIT:
++		case DRM_FORMAT_Y210:
++			def_color0 = 0x000003ff;
++			def_color1 = 0x03ff03ff;
++			break;
++		case DRM_FORMAT_YUYV:
++		case DRM_FORMAT_YUV420_8BIT:
++			def_color0 = 0x000000ff;
++			def_color1 = 0x00ff00ff;
++			break;
++		}
++	}
++	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR0(base), def_color0);
++	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR1(base), def_color1);
++
++	regmap_write(layer->regs, SUN50I_FBD_CTL(base), ctl);
++
++	cache->width = src_w;
++	cache->height = src_h;
++	cache->format = format->format;
++	cache->ctl = ctl;
++	cache->crop_x = state->src.x1 >> 16;
++	cache->crop_y = state->src.y1 >> 16;
++	cache->valid = true;
++	}
++
++}
++
++void sun50i_afbc_disable(struct sun8i_layer *layer)
++{
++	u32 base = sun50i_afbc_get_base(layer);
++
++	if (layer->afbc_cache.vbwork)
++		drm_vblank_work_cancel_sync(
++			&((struct sun50i_afbc_vbwork *)layer->afbc_cache.vbwork)->work);
++	layer->afbc_cache.pending = false;
++
++	regmap_write(layer->regs, SUN50I_FBD_CTL(base), 0);
++	layer->afbc_cache.valid = false;
++}
+diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.h b/drivers/gpu/drm/sun4i/sun50i_afbc.h
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.h
+@@ -0,0 +1,93 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * Copyright (C) Jernej Skrabec <jernej.skrabec@gmail.com>
++ */
++
++#ifndef _SUN50I_AFBC_H_
++#define _SUN50I_AFBC_H_
++
++#include <linux/types.h>
++
++#define SUN50I_AFBC_DE3_OFFSET	0x300
++/* DE33 place le decompresseur juste apres le VSU, pas au-dessus : mesure
++ * du 2026-12-02, la version 2026 du patch de Jernej donne 0x5000. */
++#define SUN50I_AFBC_DE33_OFFSET	0x5000
++
++#define SUN50I_AFBC_RGBA_8888	0x02
++#define SUN50I_AFBC_RGB_888	0x08
++#define SUN50I_AFBC_RGB_565	0x0a
++#define SUN50I_AFBC_RGBA_4444	0x0e
++#define SUN50I_AFBC_RGBA_5551	0x12
++#define SUN50I_AFBC_RGBA1010102	0x16
++#define SUN50I_AFBC_YUV422	0x26
++#define SUN50I_AFBC_YUV420	0x2a
++#define SUN50I_AFBC_P010	0x30
++#define SUN50I_AFBC_P210	0x32
++
++#define SUN50I_FBD_CTL(base)			((base) + 0x00)
++#define SUN50I_FBD_CTL_GLB_ALPHA(v)		((v) << 24)
++#define SUN50I_FBD_CTL_CLK_GATE			BIT(4)
++#define SUN50I_FBD_CTL_ALPHA_MODE_PIXEL		((0) << 2)
++#define SUN50I_FBD_CTL_ALPHA_MODE_LAYER		((1) << 2)
++#define SUN50I_FBD_CTL_ALPHA_MODE_COMBINED	((2) << 2)
++#define SUN50I_FBD_CTL_FBD_FCEN			BIT(1)
++#define SUN50I_FBD_CTL_FBD_EN			BIT(0)
++
++#define SUN50I_FBD_FMT_SEQ(base)		((base) + 0x04)
++#define SUN50I_FBD_FMT_SEQ_CANONICAL		0x3210
++
++#define SUN50I_FBD_SIZE(base)			((base) + 0x08)
++#define SUN50I_FBD_SIZE_HEIGHT(v)		(((v) - 1) << 16)
++#define SUN50I_FBD_SIZE_WIDTH(v)		(((v) - 1) << 0)
++
++#define SUN50I_FBD_BLK_SIZE(base)		((base) + 0x0c)
++#define SUN50I_FBD_BLK_SIZE_HEIGHT(v)		((v) << 16)
++#define SUN50I_FBD_BLK_SIZE_WIDTH(v)		((v) << 0)
++
++#define SUN50I_FBD_SRC_CROP(base)		((base) + 0x10)
++#define SUN50I_FBD_SRC_CROP_TOP(v)		((v) << 16)
++#define SUN50I_FBD_SRC_CROP_LEFT(v)		((v) << 0)
++
++#define SUN50I_FBD_LAY_CROP(base)		((base) + 0x14)
++#define SUN50I_FBD_LAY_CROP_TOP(v)		((v) << 16)
++#define SUN50I_FBD_LAY_CROP_LEFT(v)		((v) << 0)
++
++#define SUN50I_FBD_FMT(base)			((base) + 0x18)
++#define SUN50I_FBD_FMT_SBS1(v)			((v) << 18)
++#define SUN50I_FBD_FMT_SBS0(v)			((v) << 16)
++#define SUN50I_FBD_FMT_YUV_TRAN			BIT(7)
++#define SUN50I_FBD_FMT_IN_FMT(v)		((v) << 0)
++
++#define SUN50I_FBD_LADDR(base)			((base) + 0x20)
++#define SUN50I_FBD_HADDR(base)			((base) + 0x24)
++
++#define SUN50I_FBD_OVL_SIZE(base)		((base) + 0x30)
++#define SUN50I_FBD_OVL_SIZE_HEIGHT(v)		(((v) - 1) << 16)
++#define SUN50I_FBD_OVL_SIZE_WIDTH(v)		(((v) - 1) << 0)
++
++#define SUN50I_FBD_OVL_COOR(base)		((base) + 0x34)
++#define SUN50I_FBD_OVL_COOR_Y(v)		((v) << 16)
++#define SUN50I_FBD_OVL_COOR_X(v)		((v) << 0)
++
++#define SUN50I_FBD_OVL_BG_COLOR(base)		((base) + 0x38)
++#define SUN50I_FBD_OVL_FILL_COLOR(base)		((base) + 0x3c)
++
++#define SUN50I_FBD_DEFAULT_COLOR0(base)		((base) + 0x50)
++#define SUN50I_FBD_DEFAULT_COLOR0_ALPHA(v)	((v) << 16)
++#define SUN50I_FBD_DEFAULT_COLOR0_YR(v)		((v) << 0)
++
++#define SUN50I_FBD_DEFAULT_COLOR1(base)		((base) + 0x54)
++#define SUN50I_FBD_DEFAULT_COLOR1_VB(v)		((v) << 16)
++#define SUN50I_FBD_DEFAULT_COLOR1_UG(v)		((v) << 0)
++
++struct sun8i_layer;
++struct drm_plane;
++
++bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
++				      u32 format, u64 modifier);
++
++void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
++			       struct drm_plane *plane);
++void sun50i_afbc_disable(struct sun8i_layer *layer);
++
++#endif
+diff --git a/drivers/gpu/drm/sun4i/sun50i_planes.c b/drivers/gpu/drm/sun4i/sun50i_planes.c
+--- a/drivers/gpu/drm/sun4i/sun50i_planes.c
++++ b/drivers/gpu/drm/sun4i/sun50i_planes.c
+@@ -30,6 +30,8 @@
+ 	},
+ 	.cfg = {
+ 		.de_type	= SUN8I_MIXER_DE33,
++		/* Un seul decompresseur AFBC sur H616, sur le canal 0. */
++		.afbc_mask	= BIT(0),
+ 		/*
+ 		 * TODO: All planes support scaling, but driver needs
+ 		 * improvements to properly support it.
+diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+@@ -206,6 +206,8 @@
+  *	Most DE2 cores has FCC. If number of VI planes is one, enable this.
+  */
+ struct sun8i_layer_cfg {
++	/* Bitmask des canaux physiques dotes d'un decompresseur AFBC. */
++	unsigned int		afbc_mask;
+ 	unsigned int	vi_scaler_num;
+ 	int		scaler_mask;
+ 	int		ccsc;
+@@ -262,6 +264,28 @@
+ 	SUN8I_LAYER_TYPE_VI,
+ };
+ 
++/*
++ * Etat statique du bloc FBD (AFBC). Il n'est reecrit que lorsqu'il change :
++ * le reecrire a chaque image fait tomber des ecritures au milieu d'un
++ * balayage et casse des blocs de 16x16.
++ */
++struct drm_vblank_work;
++
++struct sun8i_afbc_cache {
++	unsigned int	width;
++	unsigned int	height;
++	u32		format;
++	u32		ctl;
++	unsigned int	crop_x;
++	unsigned int	crop_y;
++	bool		valid;
++	/* Programmation differee de l'adresse au debut du vblank. */
++	struct sun8i_layer *layer;
++	void		*vbwork;	/* struct sun50i_afbc_vbwork */
++	dma_addr_t	pending_addr;
++	bool		pending;
++};
++
+ struct sun8i_layer {
+ 	struct drm_plane		plane;
+ 	int				type;
+@@ -270,6 +287,7 @@
+ 	int				overlay;
+ 	struct regmap			*regs;
+ 	const struct sun8i_layer_cfg	*cfg;
++	struct sun8i_afbc_cache		afbc_cache;
+ };
+ 
+ static inline struct sun8i_layer *
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+@@ -11,10 +11,12 @@
+ #include <drm/drm_framebuffer.h>
+ #include <drm/drm_gem_atomic_helper.h>
+ #include <drm/drm_gem_dma_helper.h>
++#include <drm/drm_gem_framebuffer_helper.h>
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
+ 
+ #include "sun4i_crtc.h"
++#include "sun50i_afbc.h"
+ #include "sun8i_csc.h"
+ #include "sun8i_mixer.h"
+ #include "sun8i_vi_layer.h"
+@@ -26,6 +28,9 @@
+ 
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_VI_LAYER_ATTR(ch_base, layer->overlay), 0);
++
++	if (layer->cfg->de_type >= SUN8I_MIXER_DE3)
++		sun50i_afbc_disable(layer);
+ }
+ 
+ static void sun8i_vi_layer_update_attributes(struct sun8i_layer *layer,
+@@ -61,7 +66,7 @@
+ }
+ 
+ static void sun8i_vi_layer_update_coord(struct sun8i_layer *layer,
+-					struct drm_plane *plane)
++					struct drm_plane *plane, bool afbc)
+ {
+ 	struct drm_plane_state *state = plane->state;
+ 	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(state->crtc);
+@@ -145,7 +150,7 @@
+ 
+ 		required = src_h * 100 / dst_h;
+ 
+-		if (ability < required) {
++		if (!afbc && ability < required) {
+ 			DRM_DEBUG_DRIVER("Using vertical coarse scaling\n");
+ 			vm = src_h;
+ 			vn = (u32)ability * dst_h / 100;
+@@ -155,7 +160,7 @@
+ 		/* it seems that every RGB scaler has buffer for 2048 pixels */
+ 		scanline = subsampled ? layer->cfg->scanline_yuv : 2048;
+ 
+-		if (src_w > scanline) {
++		if (!afbc && src_w > scanline) {
+ 			DRM_DEBUG_DRIVER("Using horizontal coarse scaling\n");
+ 			hm = src_w;
+ 			hn = scanline;
+@@ -225,6 +230,14 @@
+ 	}
+ }
+ 
++static void sun8i_vi_layer_prepare_non_linear(struct sun8i_layer *layer)
++{
++	u32 ch_base = sun8i_channel_base(layer);
++
++	regmap_write(layer->regs,
++		     SUN8I_MIXER_CHAN_VI_LAYER_ATTR(ch_base, layer->overlay), 0);
++}
++
+ static int sun8i_vi_layer_atomic_check(struct drm_plane *plane,
+ 				       struct drm_atomic_commit *state)
+ {
+@@ -244,11 +257,18 @@
+ 	if (WARN_ON(!crtc_state))
+ 		return -EINVAL;
+ 
+-	fmt = new_plane_state->fb->format;
+-	ret = sun8i_mixer_drm_format_to_hw(fmt->format, &hw_fmt);
+-	if (ret) {
+-		DRM_DEBUG_DRIVER("Invalid plane format\n");
+-		return ret;
++	/*
++	 * AFBC-only formats (YUV420_8BIT, YUV420_10BIT, Y210) have no linear
++	 * hardware format code; the FBD block is programmed from the modifier
++	 * instead, so the linear format lookup does not apply to them.
++	 */
++	if (!drm_is_afbc(new_plane_state->fb->modifier)) {
++		fmt = new_plane_state->fb->format;
++		ret = sun8i_mixer_drm_format_to_hw(fmt->format, &hw_fmt);
++		if (ret) {
++			DRM_DEBUG_DRIVER("Invalid plane format\n");
++			return ret;
++		}
+ 	}
+ 
+ 	min_scale = DRM_PLANE_NO_SCALING;
+@@ -271,16 +291,32 @@
+ 	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state,
+ 									   plane);
+ 	struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
++	struct drm_framebuffer *fb = new_state->fb;
++	bool afbc = drm_is_afbc(fb->modifier);
+ 
+ 	if (!new_state->crtc || !new_state->visible) {
+ 		sun8i_vi_layer_disable(layer);
+ 		return;
+ 	}
+ 
+-	sun8i_vi_layer_update_attributes(layer, plane);
+-	sun8i_vi_layer_update_coord(layer, plane);
++	if (afbc) {
++		sun8i_vi_layer_update_coord(layer, plane, true);
++		sun8i_vi_layer_prepare_non_linear(layer);
++		sun50i_afbc_atomic_update(layer, plane);
++	} else {
++		sun8i_vi_layer_update_attributes(layer, plane);
++		sun8i_vi_layer_update_coord(layer, plane, false);
++		sun8i_vi_layer_update_buffer(layer, plane);
++	}
+ 	sun8i_csc_config(layer, new_state);
+-	sun8i_vi_layer_update_buffer(layer, plane);
++}
++
++static bool sun8i_vi_layer_format_mod_supported(struct drm_plane *plane,
++						u32 format, u64 modifier)
++{
++	struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
++
++	return sun50i_afbc_format_mod_supported(layer, format, modifier);
+ }
+ 
+ static const struct drm_plane_helper_funcs sun8i_vi_layer_helper_funcs = {
+@@ -295,6 +331,7 @@
+ 	.disable_plane		= drm_atomic_helper_disable_plane,
+ 	.reset			= drm_atomic_helper_plane_reset,
+ 	.update_plane		= drm_atomic_helper_update_plane,
++	.format_mod_supported	= sun8i_vi_layer_format_mod_supported,
+ };
+ 
+ /*
+@@ -378,6 +415,11 @@
+ 	DRM_FORMAT_YVU411,
+ 	DRM_FORMAT_YVU420,
+ 	DRM_FORMAT_YVU422,
++
++	/* AFBC only formats */
++	DRM_FORMAT_YUV420_8BIT,
++	DRM_FORMAT_YUV420_10BIT,
++	DRM_FORMAT_Y210,
+ };
+ 
+ static const u32 sun8i_vi_layer_de3_no_yuv_formats[] = {
+@@ -412,6 +454,24 @@
+ 	DRM_FORMAT_MOD_INVALID
+ };
+ 
++/*
++ * DE33 (and later) VI layers can decompress AFBC buffers through the FBD
++ * block. The YTR variant is only valid for RGB, which is why both entries
++ * are listed; sun50i_afbc_format_mod_supported() rejects the combinations
++ * the hardware does not implement.
++ */
++static const uint64_t sun50i_layer_de3_modifiers[] = {
++	DRM_FORMAT_MOD_ARM_AFBC(AFBC_FORMAT_MOD_BLOCK_SIZE_16x16 |
++				AFBC_FORMAT_MOD_SPARSE |
++				AFBC_FORMAT_MOD_SPLIT),
++	DRM_FORMAT_MOD_ARM_AFBC(AFBC_FORMAT_MOD_BLOCK_SIZE_16x16 |
++				AFBC_FORMAT_MOD_YTR |
++				AFBC_FORMAT_MOD_SPARSE |
++				AFBC_FORMAT_MOD_SPLIT),
++	DRM_FORMAT_MOD_LINEAR,
++	DRM_FORMAT_MOD_INVALID
++};
++
+ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
+ 					    enum drm_plane_type type,
+ 					    struct regmap *regs,
+@@ -422,6 +482,7 @@
+ 	u32 supported_encodings, supported_ranges;
+ 	unsigned int format_count;
+ 	struct sun8i_layer *layer;
++	const uint64_t *modifiers;
+ 	const u32 *formats;
+ 	int ret;
+ 
+@@ -448,17 +509,27 @@
+ 			formats = sun8i_vi_layer_de3_no_yuv_formats;
+ 			format_count = ARRAY_SIZE(sun8i_vi_layer_de3_no_yuv_formats);
+ 		}
++		/*
++		 * DE33 ne fournit pas de decompresseur sur tous les canaux
++		 * physiques : n'annoncer l'AFBC que la ou il existe. Sinon
++		 * Kodi selectionne un plan incapable de le decoder et le DE
++		 * se fige (commit KMS qui ne se termine jamais).
++		 */
++		if (layer->cfg->afbc_mask & BIT(phy_index))
++			modifiers = sun50i_layer_de3_modifiers;
++		else
++			modifiers = sun8i_layer_modifiers;
+ 	} else {
+ 		formats = sun8i_vi_layer_formats;
+ 		format_count = ARRAY_SIZE(sun8i_vi_layer_formats);
++		modifiers = sun8i_layer_modifiers;
+ 	}
+ 
+ 	/* possible crtcs are set later */
+ 	ret = drm_universal_plane_init(drm, &layer->plane, 0,
+ 				       &sun8i_vi_layer_funcs,
+ 				       formats, format_count,
+-				       sun8i_layer_modifiers,
+-				       type, NULL);
++				       modifiers, type, NULL);
+ 	if (ret) {
+ 		dev_err(drm->dev, "Couldn't initialize layer\n");
+ 		return ERR_PTR(ret);

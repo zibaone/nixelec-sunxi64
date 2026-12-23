@@ -1,0 +1,326 @@
+drm/sun4i: instrumentation gatee des ecritures GUI/blender (debug).
+
+--- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+@@ -22,6 +22,7 @@
+ #include <drm/drm_probe_helper.h>
+ 
+ #include "sun8i_mixer.h"
++#include "sun4i_gui_trace.h"
+ #include "sun8i_ui_layer.h"
+ #include "sun8i_ui_scaler.h"
+ #include "sun8i_vi_scaler.h"
+@@ -54,6 +55,9 @@
+ 
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_LAYER_ATTR(ch_base, layer->overlay), val);
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_UI, layer->channel, layer->overlay,
++			    SUN8I_MIXER_CHAN_UI_LAYER_ATTR(ch_base, layer->overlay),
++			    val);
+ }
+ 
+ static void sun8i_ui_layer_update_coord(struct sun8i_layer *layer,
+@@ -88,9 +92,14 @@
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_LAYER_SIZE(ch_base, layer->overlay),
+ 		     insize);
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_UI, layer->channel, layer->overlay,
++			    SUN8I_MIXER_CHAN_UI_LAYER_SIZE(ch_base, layer->overlay),
++			    insize);
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_OVL_SIZE(ch_base),
+ 		     insize);
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_UI, layer->channel, layer->overlay,
++			    SUN8I_MIXER_CHAN_UI_OVL_SIZE(ch_base), insize);
+ 
+ 	if (insize != outsize || hphase || vphase) {
+ 		u32 hscale, vscale;
+@@ -137,12 +146,19 @@
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_LAYER_PITCH(ch_base, layer->overlay),
+ 		     fb->pitches[0]);
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_UI, layer->channel, layer->overlay,
++			    SUN8I_MIXER_CHAN_UI_LAYER_PITCH(ch_base, layer->overlay),
++			    fb->pitches[0]);
+ 
+ 	DRM_DEBUG_DRIVER("Setting buffer address to %pad\n", &dma_addr);
+ 
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_LAYER_TOP_LADDR(ch_base, layer->overlay),
+ 		     lower_32_bits(dma_addr));
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_UI, layer->channel, layer->overlay,
++			    SUN8I_MIXER_CHAN_UI_LAYER_TOP_LADDR(ch_base,
++							       layer->overlay),
++			    lower_32_bits(dma_addr));
+ }
+ 
+ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.c
+@@ -30,6 +30,7 @@
+ #include "sun50i_planes.h"
+ #include "sun4i_tcon.h"
+ #include "sun8i_mixer.h"
++#include "sun4i_gui_trace.h"
+ #include "sun8i_ui_layer.h"
+ #include "sun8i_vi_layer.h"
+ #include "sunxi_engine.h"
+@@ -361,18 +362,33 @@
+ 		regmap_write(engine->regs,
+ 			     SUN8I_MIXER_BLEND_ATTR_COORD(bld_base, zpos),
+ 			     SUN8I_MIXER_COORD(x, y));
++		sun4i_gui_trace_reg(SUN4I_GUI_TRACE_BLEND, layer->index, zpos,
++				    SUN8I_MIXER_BLEND_ATTR_COORD(bld_base, zpos),
++				    SUN8I_MIXER_COORD(x, y));
+ 		regmap_write(engine->regs,
+ 			     SUN8I_MIXER_BLEND_ATTR_INSIZE(bld_base, zpos),
+ 			     SUN8I_MIXER_SIZE(w, h));
++		sun4i_gui_trace_reg(SUN4I_GUI_TRACE_BLEND, layer->index, zpos,
++				    SUN8I_MIXER_BLEND_ATTR_INSIZE(bld_base, zpos),
++				    SUN8I_MIXER_SIZE(w, h));
+ 	}
+ 
+ 	regmap_write(engine->regs, SUN8I_MIXER_BLEND_ROUTE(bld_base), route);
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_BLEND, 0, 0,
++			    SUN8I_MIXER_BLEND_ROUTE(bld_base), route);
+ 	regmap_write(engine->regs, SUN8I_MIXER_BLEND_PIPE_CTL(bld_base),
+ 		     pipe_en | SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
+-
+-	if (mixer->cfg->de_type != SUN8I_MIXER_DE33)
++	sun4i_gui_trace_reg(SUN4I_GUI_TRACE_BLEND, 0, 0,
++			    SUN8I_MIXER_BLEND_PIPE_CTL(bld_base),
++			    pipe_en | SUN8I_MIXER_BLEND_PIPE_CTL_FC_EN(0));
++
++	if (mixer->cfg->de_type != SUN8I_MIXER_DE33) {
+ 		regmap_write(engine->regs, SUN8I_MIXER_GLOBAL_DBUFF,
+ 			     SUN8I_MIXER_GLOBAL_DBUFF_ENABLE);
++		sun4i_gui_trace_reg(SUN4I_GUI_TRACE_BLEND, 0, 0,
++				    SUN8I_MIXER_GLOBAL_DBUFF,
++				    SUN8I_MIXER_GLOBAL_DBUFF_ENABLE);
++	}
+ }
+ 
+ static struct drm_plane **sun8i_layers_init(struct drm_device *drm,
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
+@@ -36,6 +36,7 @@
+ #include "sun50i_afbc.h"
+ #include "sun4i_rgb.h"
+ #include "sun4i_tcon.h"
++#include "sun4i_gui_trace.h"
+ #include "sun6i_mipi_dsi.h"
+ #include "sun4i_tcon_dclk.h"
+ #include "sun8i_tcon_top.h"
+@@ -954,6 +955,11 @@
+ 			   SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT,
+ 			   0);
+ 
++	if (sun4i_gui_trace_enabled()) {
++		regmap_read(tcon->regs, SUN4I_TCON_CUR_FRM_LINE_REG, &cur_pos);
++		sun4i_gui_trace_set_line(cur_pos & 0xfff);
++	}
++
+ 	if (tcon->quirks->vblank_delay) {
+ 		hrtimer_start(&tcon->flip_timer, us_to_ktime(250), HRTIMER_MODE_REL);
+ 	} else if (sun50i_afbc_latch_enabled()) {
+@@ -1061,6 +1067,10 @@
+ 		dev_err(dev, "Couldn't create the TCON regmap\n");
+ 		return PTR_ERR(tcon->regs);
+ 	}
++
++	if (tcon->id == 0)
++		sun4i_gui_trace_set_line_source(tcon->regs,
++						SUN4I_TCON_CUR_FRM_LINE_REG);
+ 
+ 	if (!tcon->hw_preconfigured) {
+ 	/* Make sure the TCON is disabled and all IRQs are off */
+--- a/drivers/gpu/drm/sun4i/sun4i_drv.c
++++ b/drivers/gpu/drm/sun4i/sun4i_drv.c
+@@ -17,6 +17,7 @@
+ 
+ #include <drm/clients/drm_client_setup.h>
+ #include <drm/drm_atomic_helper.h>
++#include <drm/drm_debugfs.h>
+ #include <drm/drm_drv.h>
+ #include <drm/drm_fbdev_dma.h>
+ #include <drm/drm_gem_dma_helper.h>
+@@ -27,6 +28,7 @@
+ #include <drm/drm_vblank.h>
+ 
+ #include "sun4i_drv.h"
++#include "sun4i_gui_trace.h"
+ #include "sun4i_frontend.h"
+ #include "sun4i_framebuffer.h"
+ #include "sun4i_tcon.h"
+@@ -108,6 +110,8 @@
+ 
+ 	/* Enable connectors polling */
+ 	drm_kms_helper_poll_init(drm);
++
++	drm_debugfs_add_file(drm, "gui_trace", sun4i_gui_trace_show, NULL);
+ 
+ 	ret = drm_dev_register(drm, 0);
+ 	if (ret)
+--- a/drivers/gpu/drm/sun4i/Makefile
++++ b/drivers/gpu/drm/sun4i/Makefile
+@@ -4,6 +4,7 @@
+ 
+ sun4i-drm-y			+= sun4i_drv.o
+ sun4i-drm-y			+= sun4i_framebuffer.o
++sun4i-drm-y			+= sun4i_gui_trace.o
+ 
+ ifdef CONFIG_DRM_SUN4I_HDMI_AUDIO
+ sun4i-drm-hdmi-y		+= sun4i_hdmi_audio.o
+diff --git a/drivers/gpu/drm/sun4i/sun4i_gui_trace.h b/drivers/gpu/drm/sun4i/sun4i_gui_trace.h
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/sun4i_gui_trace.h
+@@ -0,0 +1,18 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef SUN4I_GUI_TRACE_H
++#define SUN4I_GUI_TRACE_H
++
++#include <linux/types.h>
++
++struct regmap;
++
++#define SUN4I_GUI_TRACE_UI	0
++#define SUN4I_GUI_TRACE_BLEND	1
++
++void sun4i_gui_trace_reg(u8 kind, u8 chan, u8 ovl, u32 reg, u32 val);
++void sun4i_gui_trace_set_line(u32 line);
++void sun4i_gui_trace_set_line_source(struct regmap *regs, u32 reg);
++bool sun4i_gui_trace_enabled(void);
++int sun4i_gui_trace_show(struct seq_file *m, void *v);
++
++#endif /* SUN4I_GUI_TRACE_H */
+diff --git a/drivers/gpu/drm/sun4i/sun4i_gui_trace.c b/drivers/gpu/drm/sun4i/sun4i_gui_trace.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/drm/sun4i/sun4i_gui_trace.c
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/* Instrumentation gatee des ecritures GUI/blender DE33.
++ * Desactivee par defaut : aucun printk ni travail supplementaire dans le
++ * chemin critique lorsque gui_trace=N.
++ */
++#include <linux/atomic.h>
++#include <linux/ktime.h>
++#include <linux/module.h>
++#include <linux/regmap.h>
++#include <linux/seq_file.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/stringify.h>
++
++#include "sun4i_gui_trace.h"
++
++#define SUN4I_GUI_TRACE_ENTRIES 512
++
++struct sun4i_gui_trace_entry {
++	u64		seq;
++	u64		ts_ns;
++	u32		line;
++	u32		reg;
++	u32		val;
++	u8		kind;
++	u8		chan;
++	u8		ovl;
++};
++
++static struct sun4i_gui_trace_entry trace[SUN4I_GUI_TRACE_ENTRIES];
++static unsigned int trace_head;
++static DEFINE_SPINLOCK(trace_lock);
++static atomic64_t trace_seq;
++static u32 trace_line;
++static struct regmap *trace_tcon_regs;
++static u32 trace_line_reg;
++static bool gui_trace;
++module_param_named(gui_trace, gui_trace, bool, 0644);
++MODULE_PARM_DESC(gui_trace, "Trace the DE33 GUI/blender MMIO writes (debug only)");
++
++bool sun4i_gui_trace_enabled(void)
++{
++	return READ_ONCE(gui_trace);
++}
++EXPORT_SYMBOL_GPL(sun4i_gui_trace_enabled);
++
++void sun4i_gui_trace_set_line(u32 line)
++{
++	if (!READ_ONCE(gui_trace))
++		return;
++	WRITE_ONCE(trace_line, line);
++}
++EXPORT_SYMBOL_GPL(sun4i_gui_trace_set_line);
++
++void sun4i_gui_trace_set_line_source(struct regmap *regs, u32 reg)
++{
++	WRITE_ONCE(trace_line_reg, reg);
++	WRITE_ONCE(trace_tcon_regs, regs);
++}
++EXPORT_SYMBOL_GPL(sun4i_gui_trace_set_line_source);
++
++void sun4i_gui_trace_reg(u8 kind, u8 chan, u8 ovl, u32 reg, u32 val)
++{
++	struct sun4i_gui_trace_entry *e;
++	struct regmap *regs;
++	unsigned long flags;
++	u32 line = READ_ONCE(trace_line);
++	u32 pos;
++
++	if (!READ_ONCE(gui_trace))
++		return;
++
++	/* Relever la ligne reelle au moment de l'ecriture, pas la ligne
++	 * mise en cache par le dernier IRQ vblank.
++	 */
++	regs = READ_ONCE(trace_tcon_regs);
++	if (regs && !regmap_read(regs, READ_ONCE(trace_line_reg), &pos))
++		line = pos & 0xfff;
++
++	spin_lock_irqsave(&trace_lock, flags);
++	e = &trace[trace_head];
++	e->seq = atomic64_inc_return(&trace_seq);
++	e->ts_ns = ktime_get_ns();
++	e->line = line;
++	e->reg = reg;
++	e->val = val;
++	e->kind = kind;
++	e->chan = chan;
++	e->ovl = ovl;
++	trace_head = (trace_head + 1) % SUN4I_GUI_TRACE_ENTRIES;
++	spin_unlock_irqrestore(&trace_lock, flags);
++}
++EXPORT_SYMBOL_GPL(sun4i_gui_trace_reg);
++
++int sun4i_gui_trace_show(struct seq_file *m, void *v)
++{
++	struct sun4i_gui_trace_entry *snap;
++	unsigned int head, i, n;
++	unsigned long flags;
++
++	snap = kmalloc(sizeof(*snap) * SUN4I_GUI_TRACE_ENTRIES, GFP_KERNEL);
++	if (!snap)
++		return -ENOMEM;
++
++	spin_lock_irqsave(&trace_lock, flags);
++	head = trace_head;
++	n = atomic64_read(&trace_seq) < SUN4I_GUI_TRACE_ENTRIES ?
++	    (unsigned int)atomic64_read(&trace_seq) : SUN4I_GUI_TRACE_ENTRIES;
++	memcpy(snap, trace, sizeof(*snap) * SUN4I_GUI_TRACE_ENTRIES);
++	spin_unlock_irqrestore(&trace_lock, flags);
++
++	seq_puts(m, "seq ts_ns line kind chan ovl reg val\n");
++	for (i = 0; i < n; i++) {
++		const struct sun4i_gui_trace_entry *e =
++			&snap[(head + SUN4I_GUI_TRACE_ENTRIES - n + i) %
++			      SUN4I_GUI_TRACE_ENTRIES];
++
++		seq_printf(m, "%llu %llu %u %u %u %u 0x%08x 0x%08x\n",
++			   e->seq, e->ts_ns, e->line, e->kind, e->chan,
++			   e->ovl, e->reg, e->val);
++	}
++	kfree(snap);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(sun4i_gui_trace_show);

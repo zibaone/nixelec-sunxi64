@@ -1,0 +1,87 @@
+From: Hermes <hermes@local>
+Subject: [PATCH 2/3] arm64: dts: allwinner: h618: Transpeed 8K618-T Ethernet
+
+EMAC1 + PHY AC300 co-package. Design net-next v6 (variante h616-emac1,
+syscon 0x34, pas de machinerie PHY interne H3), PHY sur mdio1 avec ses deux
+horloges (25 MHz CCU + 24 MHz PWM5) et la cellule de calibration du SID.
+
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h618-transpeed-8k618-t.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h618-transpeed-8k618-t.dts
+@@ -224,3 +224,76 @@
+ &usbphy {
+ 	status = "okay";
+ };
++
++/* Horloge 24 MHz du PHY AC300, fabriquee par le canal 5 du PWM. Le pinctrl
++ * doit rester sur le noeud du canal (le driver PWM vendor le reclame), sinon
++ * conflit sur PA12 avec le noeud d'horloge.
++ */
++/ {
++	ac300_pwm_clk: ac300-clk {
++		compatible = "pwm-clock";
++		#clock-cells = <0>;
++		clock-frequency = <2000000>;   /* 500 ns : PWM_PERIOD_NS du BSP */
++		pwms = <&pwm 5 500 0>;         /* a 42 ns la PHY etait 10x trop vite */
++	};
++};
++
++&pwm {
++	status = "okay";
++};
++
++&pwm5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pwm5_pin>;
++	clk_bypass_output = <1>;   /* horloge propre, pas une forme modulee */
++};
++
++/* Ethernet : le RJ45 est sur EMAC1, relie au PHY AC300 co-packaged (liaison
++ * interne, pas de PHY externe). Le noeud du dtsi est la forme vendor
++ * `sunxi-gmac` qu'aucun driver mainline ne pilote : on le reprend avec le
++ * design de la serie amont net-next v6, PHY declare sur mdio1 et pilote par
++ * son propre driver.
++ */
++&emac1 {
++	compatible = "allwinner,sun50i-h616-emac1";
++	syscon = <&syscon>;
++	reg = <0x05030000 0x10000>;
++	reg-names = "gmac1_reg";
++	interrupts = <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
++	interrupt-names = "macirq";
++	resets = <&ccu RST_BUS_EMAC1>;
++	reset-names = "stmmaceth";
++	clocks = <&ccu CLK_BUS_EMAC1>;
++	clock-names = "stmmaceth";
++	pinctrl-names = "default";
++	pinctrl-0 = <&rmii_pins>;
++	phy-mode = "rmii";
++	phy-handle = <&ac300_ephy>;
++	allwinner,rx-delay-ps = <3100>;
++	allwinner,tx-delay-ps = <700>;
++	status = "okay";
++};
++
++&sid {
++	/* Calibration EPHY, meme offset que le H6 (sun50i-h6.dtsi:376) : mesure
++	 * a 0x0506 sur cette carte. Sans elle le driver garde caldata=0.
++	 */
++	ephy_calib: ephy-calibration@2c {
++		reg = <0x2c 0x2>;
++	};
++};
++
++&mdio1 {
++	compatible = "snps,dwmac-mdio";
++
++	ac300_ephy: ethernet-phy@0 {
++		compatible = "allwinner,sun50i-h618-ac300-ephy",
++			     "ethernet-phy-id0044.1400",
++			     "ethernet-phy-ieee802.3-c22";
++		reg = <0>;
++		clocks = <&ccu CLK_EMAC_25M>, <&ac300_pwm_clk>;
++		clock-names = "ephy", "pwm";
++		nvmem-cells = <&ephy_calib>;
++		nvmem-cell-names = "calibration";
++	};
++};

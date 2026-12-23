@@ -1,0 +1,50 @@
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus.h b/drivers/staging/media/sunxi/cedrus/cedrus.h
+index 6878377..5a8de22 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus.h
++++ b/drivers/staging/media/sunxi/cedrus/cedrus.h
+@@ -307,6 +307,9 @@ struct cedrus_dev {
+ 
+ 	struct reset_control	*rstc;
+ 
++	/* Source format of the last job run on the VE, for cedrus_device_run(). */
++	u32			last_src_pixelformat;
++
+ 	unsigned int		capabilities;
+ 	u32			ve_mode_ddr;
+ 	unsigned int		h265_max_width;
+diff --git a/drivers/staging/media/sunxi/cedrus/cedrus_dec.c b/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
+index d79f18b..02ddfd1 100644
+--- a/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
++++ b/drivers/staging/media/sunxi/cedrus/cedrus_dec.c
+@@ -16,6 +16,8 @@
+ #include <linux/dma-buf.h>
+ #include <linux/dma-resv.h>
+ 
++#include <linux/reset.h>
++
+ #include <media/v4l2-device.h>
+ #include <media/v4l2-ioctl.h>
+ #include <media/v4l2-event.h>
+@@ -195,6 +197,22 @@ void cedrus_device_run(void *priv)
+ 
+ 	v4l2_m2m_buf_copy_metadata(run.src, run.dst);
+ 
++	/*
++	 * VP9 runs in the H.265 engine with extra VE_MODE bits and leaves
++	 * engine state behind that the other decoders do not reprogram: an
++	 * H.265 job that follows a VP9 job of another context reads a zero
++	 * byte from the bitstream engine and fails to set up. Reset the VE
++	 * whenever the engine is switched to or from VP9, as the vendor
++	 * library does whenever it sets up a decoder; every job programs all
++	 * the registers and SRAM it uses.
++	 */
++	if (dev->last_src_pixelformat &&
++	    dev->last_src_pixelformat != ctx->src_fmt.pixelformat &&
++	    (dev->last_src_pixelformat == V4L2_PIX_FMT_VP9_FRAME ||
++	     ctx->src_fmt.pixelformat == V4L2_PIX_FMT_VP9_FRAME))
++		reset_control_reset(dev->rstc);
++	dev->last_src_pixelformat = ctx->src_fmt.pixelformat;
++
+ 	cedrus_dst_format_set(dev, &ctx->dst_fmt);
+ 
+ 	error = ctx->current_codec->setup(ctx, &run);

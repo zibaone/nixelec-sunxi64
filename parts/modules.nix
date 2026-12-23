@@ -16,10 +16,33 @@ let
     {
       pkgs,
       extraConfig ? "",
+      # `profile` : "measured" = noyau de famille, série Armbian + patches
+      # vendor/board de cette couche. "spike" = noyau de banc pour un saut de
+      # version (7.3) : série Armbian seule, aucun patch vendor, un seul DTB.
+      # "media" = noyau visé par le kiosque 4K : même base que `spike`, plus
+      # les patches vendor qui s'appliquent encore sur 7.3 et la série média.
+      # Les trois profils lisent le même `platforms.nix` nixbian ; seul
+      # l'apport local change.
+      profile ? "measured",
+      # Cibles board autres que la Zero 3. Le profil `spike` ne produit que
+      # le DTB de la Zero 3 : une box (Transpeed, H96) a besoin du sien, et
+      # le H96 du patch board qui le crée — sans quoi l'image se construit
+      # sans DTB et le système échoue au moment de l'installer.
+      boardPatches ? [ ],
+      boardDtbs ? [ ],
+      # AFBC a l'affichage (bloc FBD des canaux VI). **Experimente et non
+      # valide** au 2026-12-02 : le portage s'applique et les trois bugs
+      # connus sont corriges, mais le buffer n'arrive pas a l'ecran (Kodi le
+      # rejette a l'import EGL, et le flip GUI expire). Desactive par defaut
+      # pour que `kernel-sunxi64-media` reste l'etat valide, celui qui scanne
+      # NV12 et P010 par le plan VI. Voir backlog #70.
+      afbc ? false,
       ...
     }:
     let
       lib = pkgs.lib;
+      spike = profile == "spike";
+      media = profile == "media";
       helpers = import (inputs.nixbian.outPath + "/metadata/nix/library.nix") { inherit pkgs; };
       platforms = import (inputs.nixbian.outPath + "/metadata/nix/families/sunxi64/platforms.nix");
       base = platforms."sunxi64-edge";
@@ -43,6 +66,21 @@ let
       };
 
       patchDir = ../patches/kernel;
+
+      # Série média H616/H618 adoptée de la PR armbian/build#11321
+      # (SomeComputerGuy/build, branche pr2/feat/sunxi-h616-vdec-spec,
+      # commit d0add09) : 58 patches `h616-vdec/` dans l'ordre exact du
+      # series.conf de la PR (VP9, P010 10 bits, AFBC H.265/VP9, VC-1,
+      # MPEG-4, 6K, correctifs cedrus), puis les patches DI300 de cette
+      # couche. Base 7.3.6 + série Armbian 743 patches. Vérifié : 61 patchs
+      # en `patch -p1 --fuzz=0` sur la base exacte, 0 rejet ; les deux patchs
+      # reset-VE ont été régénérés contre l'état réel après
+      # `cedrus-wait-dst-fences.patch` (plus aucun fuzz).
+      mediaPatches = map (rel: "${patchDir}/media-7.3/${rel}") (
+        builtins.filter (l: l != "") (
+          lib.splitString "\n" (builtins.readFile "${patchDir}/media-7.3/series")
+        )
+      );
 
       # Patches venus de l'ancien export nixbian : ils ne sont pas Armbian.
       # L'ordre compte : l'AIC8800 patch suit le backport 3401 de la série
@@ -87,8 +125,9 @@ let
 
       # Union des configurations mesurées sur la H96 et la Transpeed. Le
       # `family_config.json` de nixbian apporte déjà CONFIG_SUN50I_H6_PRCM_PPU=y;
-      # ces lignes-ci sont l'Ethernet vendor et ses dépendances.
-      familyExtraConfig = ''
+      # ces lignes-ci sont l'Ethernet vendor et ses dépendances. Elles
+      # disparaissent avec les patches vendor en profil `spike`.
+      vendorExtraConfig = ''
         CONFIG_AC300_PHY=y
         CONFIG_XPOWERS_ACX00_PHY=m
         CONFIG_AW_GMAC=m
@@ -97,7 +136,13 @@ let
         CONFIG_DWMAC_SUN8I=m
         CONFIG_MODULE_ALLOW_BTF_MISMATCH=y
         CONFIG_PWM_SUNXI_ENHANCE=m
+      '';
 
+      # Ces symboles ne dépendent d'aucun patch vendor : ils restent dans le
+      # profil `spike`. Les bornes ASLR sont obligatoires (nixpkgs sort en 1
+      # sans message si `CONFIG_ARCH_MMAP_RND_BITS_MAX` manque), et `kexec`
+      # est l'étage 2 de l'installation des box sans slot SD.
+      genericExtraConfig = ''
         # ────────────────────────────────────────────────────────────────
         #  kexec — étage 2 de l'installation (nixos-anywhere)
         #
@@ -148,15 +193,114 @@ let
       '';
     in
     let
+      # Armbian copie `patch/kernel/archive/sunxi-7.3/dt_64/*` dans l'arbre
+      # avant le build ; `buildKernel` de nixbian ne le fait pas. Un patch de
+      # la série 7.3 ajoute `#include "sun50i-h616-gpu-opp.dtsi"` dans le dtsi
+      # partagé zero2/zero3, donc le DTB Zero 3 ne compile pas sans ce fichier
+      # (mesuré en CI, run 46300409382). Correctif durable : collecter les
+      # overlays `dt_64/` dans nixbian.
+      spikePatches = [ "${patchDir}/sun50i-h616-gpu-opp-dtsi.patch" ] ++ mediaPatches;
+
+      # Patches de cette couche retenus pour le profil `media`, dans l'ordre
+      # mesuré. Audit du 2026-11-30 sur l'arbre 7.3.6 + 743 patches Armbian,
+      # appliqués en séquence : 9 des 12 patches vendor passent.
+      #  - `sunxi-7.0-veille/0001` (watchdog stop on suspend) est **upstream**
+      #    en 7.3.6 : `sunxi_wdt_pm_unregister` est déjà dans `sunxi_wdt.c` ;
+      #  - `sunxi-7.0-hdmi-audio/0002` vise `sound/soc/sunxi_v2/`, le pilote
+      #    BSP Allwinner : il n'existe que dans la série 6.12, l'arbre
+      #    mainline/Armbian n'a que `sound/soc/sunxi/`. L'audio HDMI passe par
+      #    `sun4i-i2s` + `sun50i-codec-analog` et les nœuds DTS ci-dessous ;
+      #  - les trois patches Ethernet 7.0 (AC300 PHY, `sun8i-h616-emac1`,
+      #    `emac-25m`) sont upstream aussi (backlog nixelec #67) ; seul le DTS
+      #    Transpeed reste.
+      # `vp9-cedrus-7.0.14` n'est pas repris : la série média porte VP9 pour
+      # 7.3 et le patch 7.0 ne s'applique plus.
+      mediaVendorPatches = map (rel: "${patchDir}/${rel}") [
+        "0002-arm64-dts-h616-emac1-ac300.patch"
+        "0004-arm64-dts-h616-transpeed-sunxi-gmac.patch"
+        "0004-net-phy-xpowers-acx00-backport.patch"
+        "0006-asoc-sun4i-codec-h616-analog-out-defaults.patch"
+        "cedrus-wait-dst-fences.patch"
+        "cec-restore-phys-addr-hpd.patch"
+        # `sunxi-7.0-hdmi-audio/0001` (sound-dai-cells) est retiré : la série
+        # Armbian 7.3 pose déjà `#sound-dai-cells = <0>` sur le nœud hdmi
+        # (`sun50i-h616.dtsi:1399`), et le patch en ajoutait un second —
+        # `dtc` refuse alors le DTB (`duplicate_property_names`, CI 46514390680).
+        # Le second patch du même dossier visait `sound/soc/sunxi_v2` et était
+        # déjà écarté.
+        "sunxi-7.0-cec/0001-drm-bridge-dw-hdmi-cec-abort-in-flight-tx-before-gating-the-clock.patch"
+        "sunxi-7.0-cec/0002-drm-bridge-dw-hdmi-reprobe-the-connector-when-the-edid-read-fails.patch"
+        "sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch"
+        "sunxi-7.0-board-audio/0001-arm64-dts-sun50i-h618-h96-max-enable-hdmi-audio.patch"
+        "sunxi-7.0-board-audio/0002-arm64-dts-sun50i-h618-transpeed-enable-hdmi-audio.patch"
+        # Le backport AIC8800 a disparu de la série Armbian 7.3 : sans lui, le
+        # câblage kbuild ci-dessous pointe un Kconfig absent et `oldconfig`
+        # tombe (CI 46513316307). Voir `aic8800-7.3/README.md`.
+        "aic8800-7.3/3401-net-wireless-backport-aic8800-sdio-v2025_0926_91c9dae5-mm2.patch"
+        # Série éprouvée de `spike/h618-7.3-4k` : c'est elle qui produisait
+        # le noyau de la génération 8sa7d… où `wlan0` fonctionnait sur la
+        # H96 #2. La réécrire à la main avait fait régresser le WiFi.
+        # Le Makefile vendor force le module Bluetooth, qui ne compile pas en
+        # 7.3 (`linux/of_gpio.h` supprimé) ; le WiFi n'en dépend pas.
+        "aic8800-btlpm-guard/0001-aic8800-disable-btlpm.patch"
+        # `strncpy()` sans <linux/string.h>, puis `strncpy()` supprimé en 7.3.
+        "aic8800-btlpm-guard/0002-aic8800-fdrv-string-include.patch"
+        "aic8800-btlpm-guard/0003-aic8800-fdrv-strscpy.patch"
+        # Port cfg80211/ieee80211 7.3 : ops key en wireless_dev, new_sta/
+        # del_sta en wdev, cookies mgmt_tx/RoC, link_addr, tdls aplati.
+        "aic8800-btlpm-guard/0004-aic8800-fdrv-cfg80211-73.patch"
+        "aic8800-btlpm-guard/0005-aic8800-fdrv-cfg80211-73-suite.patch"
+        "aic8800-btlpm-guard/0006-aic8800-tdls-ieee80211-73.patch"
+        "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
+        "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
+        "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
+        "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
+      ];
+
+      # Plans VI DE33 : sans `scaler_mask`, `sun8i_vi_layer_init_one` ne prend
+      # que la liste RGB et aucun plan NV12/P010 n'existe côté DRM — Kodi ne
+      # peut alors pas utiliser le plan vidéo (mesuré le 2026-11-30 : six
+      # plans, tous RGB). Ce patch est l'expérience qui valide ou invalide le
+      # scaler DE33 ; voir son en-tête.
+      viYuvPatches = [
+        "${patchDir}/media-7.3-vi-yuv/0001-drm-sun4i-de33-declare-vi-channels-scalable.patch"
+      ];
+
+      # Décompression AFBC côté DE33 (bloc FBD des canaux VI) : sans elle,
+      # un buffer AFBC 10 bits (sortie Cedrus VP9/HEVC) ne peut pas être
+      # scanné par le display engine. Portage du patch 6.12 de Jernej
+      # Skrabec sur 7.3.6 ; voir l'en-tête du patch pour les hunks réécrits
+      # (layer->cfg, sun8i_csc_config, saut du format_to_hw en AFBC).
+      # 0002 expose les écarts restants au BSP DE33 (format d'entrée, SBS,
+      # COLOR, OVL_SIZE source, ligne du scaler) comme paramètres de module.
+      afbcPatches = map (rel: "${patchDir}/media-7.3-afbc/${rel}") (
+        builtins.filter (l: l != "") (
+          lib.splitString "\n" (builtins.readFile "${patchDir}/media-7.3-afbc/series")
+        )
+      );
+
       kernel = helpers.buildKernel {
         inherit meta;
-        extraConfig = familyExtraConfig + extraConfig;
-        extraPatches = localPatches ++ vendorPatches;
-        dtb_list = [
-          "allwinner/sun50i-h618-orangepi-zero3.dtb"
-          "allwinner/sun50i-h618-transpeed-8k618-t.dtb"
-          "allwinner/sun50i-h618-h96-max.dtb"
-        ];
+        extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
+        extraPatches =
+          if spike then
+            boardPatches ++ spikePatches
+          else if media then
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
+          else
+            localPatches ++ vendorPatches;
+        # En spike, les DTS Transpeed et H96 ne viennent pas des patches
+        # vendor laissés de côté : ils sont demandés explicitement par la
+        # cible (boardDtbs), sinon l'image est construite sans DTB.
+        dtb_list =
+          if spike then
+            [ "allwinner/sun50i-h618-orangepi-zero3.dtb" ] ++ boardDtbs
+          else
+            [
+              "allwinner/sun50i-h618-orangepi-zero3.dtb"
+              "allwinner/sun50i-h618-transpeed-8k618-t.dtb"
+              "allwinner/sun50i-h618-h96-max.dtb"
+            ];
         configMode = "armbian";
       };
     in
@@ -164,12 +308,21 @@ let
     // {
       # Le garde-fou HavenOS (`cedrus-vp9-guard.nix`) vérifie la présence des
       # patches VP9/fencing dans le noyau du kiosque. Sous le modèle B ils sont
-      # dans cette couche, donc on les expose ici.
+      # dans cette couche, donc on les expose ici. En spike, la série n'est
+      # pas portée : la liste est vide, et le garde-fou doit donc être
+      # suspendu sur une image de banc.
       passthru = (kernel.passthru or { }) // {
-        patches = localPatches ++ vendorPatches;
+        patches =
+          if spike then
+            spikePatches
+          else if media then
+            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
+          else
+            localPatches ++ vendorPatches;
         linuxFamily = "sunxi64";
         platformKey = "sunxi64-edge";
         branch = base.branch or "linux-7.0.y";
+        inherit profile;
       };
     };
 in
@@ -182,8 +335,79 @@ in
     {
       pkgs,
       extraConfig ? "",
+      profile ? "measured",
     }:
-    familyKernel { inherit pkgs extraConfig; };
+    familyKernel { inherit pkgs extraConfig profile; };
+
+  # Noyau de banc 7.3 : série Armbian seule, sans patch vendor. Exposé comme
+  # dérivation pour que la CI puisse le construire sans passer par une image.
+  flake.packages.aarch64-linux.kernel-sunxi64-spike = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "spike";
+  };
+
+  # Noyau visé par le kiosque 4K : base 7.3.6 + les patches vendor qui
+  # s'appliquent encore + la série média. Ses trois DTB (Zero 3, Transpeed,
+  # H96 — ce dernier créé par le patch board) sont dans la même dérivation,
+  # contrairement au profil `spike` qui les attend de sa cible.
+  flake.packages.aarch64-linux.kernel-sunxi64-media = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "media";
+  };
+
+  # Variante experimentale : le meme noyau media, plus le decompresseur AFBC
+  # des canaux VI. Ne pas l'installer pour mesurer : elle ne sort pas d'image
+  # au 2026-12-02 (voir `afbc` ci-dessus et backlog #70).
+  flake.packages.aarch64-linux.kernel-sunxi64-media-afbc = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "media";
+    afbc = true;
+  };
+
+  # Variante H96 #2 : la configuration Armbian 7.3 laisse `CONFIG_WLAN`
+  # désactivé, donc le backport AIC8800 pourtant présent dans
+  # `mediaVendorPatches` ne compile aucun `.ko` (`wlan0` n'existe pas, le
+  # supplicant part en `start-limit-hit`). Variante dédiée pour ne pas changer
+  # le noyau partagé des autres bancs 4K (H96 #3, Zero 3).
+  flake.packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800 = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "media";
+    afbc = true;
+    extraConfig = ''
+      CONFIG_WLAN=m
+      CONFIG_AIC_SDIO_WLAN_SUPPORT=y
+      CONFIG_AIC8800_WLAN_SUPPORT=m
+      # Le sous-module Bluetooth n'est pas utilisé sur cette box et casse le
+      # build 7.3 sur `linux/of_gpio.h` (supprimé du noyau) — le retirer.
+      CONFIG_AIC8800_BTLPM_SUPPORT=n
+      CONFIG_AIC_FW_PATH="/run/current-system/firmware/aic8800_sdio"
+    '';
+  };
+
+  # Variantes par cible : changer le DTB change la dérivation, donc chacune a
+  # la sienne. La Transpeed a son DTS dans l'arbre 7.3 ; le H96 non — son DTS
+  # est un patch board de cette couche (`sunxi-7.0-h96-max`), vérifié
+  # s'appliquer sans rejet sur 7.3.6 + 743 patchs Armbian.
+  flake.packages.aarch64-linux.kernel-sunxi64-spike-transpeed = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "spike";
+    boardDtbs = [ "allwinner/sun50i-h618-transpeed-8k618-t.dtb" ];
+    # Ethernet : le DTS 7.3 n'a aucun nœud `emac1`. Deux patchs, dans l'ordre —
+    # le second référence `ac300_pwm_clk` et `ephy_calib`, créés par le premier.
+    boardPatches = [
+      ../patches/kernel/spike-7.3-transpeed-eth/0001-arm64-dts-h616-emac1-ac300.patch
+      ../patches/kernel/spike-7.3-transpeed-eth/0002-arm64-dts-h616-transpeed-sunxi-gmac-7.3.patch
+    ];
+  };
+
+  flake.packages.aarch64-linux.kernel-sunxi64-spike-h96 = familyKernel {
+    pkgs = inputs.nixpkgs.legacyPackages.aarch64-linux;
+    profile = "spike";
+    boardPatches = [
+      ../patches/kernel/sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch
+    ];
+    boardDtbs = [ "allwinner/sun50i-h618-h96-max.dtb" ];
+  };
 
   flake.nixosModules = {
     # Socle veille/réveil : contrat dans nixelec-common, la couche famille

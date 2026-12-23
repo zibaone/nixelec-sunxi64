@@ -1,0 +1,418 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zibao <zibaone@proton.me>
+Date: Tue, 9 Dec 2026 12:00:00 +0100
+Subject: drm: sun4i: de3: exposer les reglages FBD du BSP DE33
+
+Le 4K10 AFBC en 1:1 est propre et le 1080p10 AFBC mis a l'echelle reste
+vert, alors que le meme contenu en P010 lineaire passe. Le decompresseur
+et le scaler sont donc justes separes ; c'est leur enchainement qui perd
+la chroma. Or le BSP DE33 ne programme pas ce chemin comme nous :
+de_fbd_atw.c lit quatre champs dans l'en-tete AFBC du tampon
+(de_fbd_get_info) au lieu de les deduire du fourcc DRM :
+
+  - IN_FMT et SBS0/SBS1 viennent de hd->header_layout et hd->inputbits ;
+  - COLOR0/COLOR1 valent (1 << profondeur) - 1 par composante, G et B
+    etant declares sur un bit de plus pour les formats RGB ;
+  - FBD_OVL_BG_COLOR vaut 0xff000000, pas 0 ;
+  - OVL_SIZE vient de chn_info->ovl_win (espace source) et
+    de_vsu_fix_big_size() est saute des que fbd_en est pose, donc aucune
+    coupure horizontale a la taille de ligne du scaler.
+
+Ce patch expose ces ecarts comme parametres de module, tous rechargeables
+a chaud : la cle de cache couvre chaque reglage, une bascule force la
+reecriture complete du bloc FBD.
+
+  in_fmt=N      code IN_FMT force (defaut -1 : deduit du fourcc)
+  sbs=N         SBS0/SBS1 forces, sbs0 | sbs1 << 2 (defaut -1)
+  color_bsp=1   COLOR0/COLOR1 derives des profondeurs, comme le BSP
+  bg_color=N    FBD_OVL_BG_COLOR brut (defaut 0 ; BSP 0xff000000)
+  lb_max=N      largeur source max du scaler en AFBC (defaut 0 : aucune,
+                comme le BSP ; 2048 teste l'hypothese de la ligne deux
+                fois plus courte en 10 bits)
+  v_ability=1   applique le decoupage vertical de debit en AFBC
+  afbc_mask=N   canaux exposant l'AFBC (defaut : masque de la config)
+
+Le seul changement de programmation par defaut est OVL_SIZE, qui passe
+dans l'espace source comme le BSP (ovl_src=1). En 1:1 src_w == dst_w :
+la valeur ecrite ne change pas, et ovl_src=0 restaure l'ancien
+comportement. Mesure du 2026-12-06 : ovl_src seul ne corrige pas le
+1080p10 mis a l'echelle, d'ou les autres leviers, qui restent inactifs
+tant que leur parametre n'est pas pose.
+
+ATW et VSU10 restent hors sujet : la table de330_mode0_scaler_type[]
+donne le VSU10 au canal UI seulement, et l'ATW sort dans l'espace source
+(docs/atw-coefficients-de33.md, docs/de33-rcq.md). Ce patch ne touche ni
+l'un ni l'autre.
+
+Signed-off-by: zibao <zibaone@proton.me>
+
+---
+diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.c b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+index 43b5cf8..1f318f3 100644
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.c
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+@@ -54,7 +54,8 @@ bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
+ 	/* DE33 ne fournit pas de decompresseur sur tous les canaux physiques :
+ 	 * seul BIT(0) en a un sur H616. Exposer l'AFBC sur un canal qui n'en a
+ 	 * pas fige le DE (commit KMS qui ne se termine jamais, mesure du jour). */
+-	if (!(layer->cfg->afbc_mask & BIT(layer->channel)))
++	if (!(sun50i_afbc_channel_mask(layer->cfg->afbc_mask) &
++	      BIT(layer->channel)))
+ 		return false;
+ 
+ 	mode = AFBC_FORMAT_MOD_BLOCK_SIZE_16x16 |
+@@ -101,10 +102,12 @@ MODULE_PARM_DESC(rewrite_always, "Reecrire la configuration FBD a chaque image")
+  * Reglages retenus par defaut, mesures du 2026-12-05 sur OrangePi Zero 3 en
+  * 3840x2160@30, P010 AFBC :
+  *   - vendor_align=1   : BLK_SIZE sur les rangees de l'allocation, COLOR
+- *                        derives des profondeurs, OVL_SIZE en fenetre de
+- *                        sortie. Sans cela, grands blocs rouges scintillants.
+- *                        ovl_src=1 programme cette fenetre dans l'espace
+- *                        source, comme le BSP (cf. module_param plus bas) ;
++ *                        derives des profondeurs. Sans cela, grands blocs
++ *                        rouges scintillants ;
++ *   - ovl_src=1        : OVL_SIZE dans l'espace source, comme le BSP. En 1:1
++ *                        src_w == dst_w, donc la valeur programmee ne change
++ *                        pas ; des que la video est mise a l'echelle, elle
++ *                        n'est plus la fenetre de sortie ;
+  *   - wait_vblank=1    : le bloc FBD n'est pas couvert par le double-buffering
+  *                        du mixer ; programme en pleine trame, l'adresse bascule
+  *                        au milieu du balayage et le bas de l'image est corrompu.
+@@ -144,15 +147,98 @@ MODULE_PARM_DESC(vendor_align, "Suivre le BSP DE33 (BLK_SIZE, OVL_SIZE, COLOR, p
+  * coordonnees converties ecran -> source par de_vsu_calc_ovl_coord). Notre
+  * valeur historique (fenetre de sortie) n'est indistinguable qu'en 1:1 : des
+  * que la video est mise a l'echelle, le FBD est configure pour une fenetre
+- * plus grande que son image. Parametre de diagnostic pour trancher sur banc
+- * sans reconstruire le noyau.
++ * plus grande que son image.
++ *
++ * Defaut : espace source, comme le BSP. En 1:1 src_w == dst_w, donc la
++ * programmation ne change pas ; ovl_src=0 restaure l'ancien comportement
++ * (fenetre de sortie) pour comparer sur banc sans reconstruire le noyau.
+  */
+-static bool afbc_ovl_src;
++static bool afbc_ovl_src = true;
+ module_param_named(ovl_src, afbc_ovl_src, bool, 0644);
+-MODULE_PARM_DESC(ovl_src, "Programmer OVL_SIZE du FBD depuis la source (BSP) au lieu de la sortie");
++MODULE_PARM_DESC(ovl_src, "OVL_SIZE du FBD depuis la source (BSP, defaut) au lieu de la sortie");
+ 
+-/* Force une reecriture quand la valeur du parametre change. */
+-static unsigned int afbc_mode_applied = ~0U;
++/*
++ * Surcharges de diagnostic, pour couvrir sans rebuild les quatre champs que le
++ * BSP DE33 derive de l'en-tete AFBC du tampon (de_fbd_get_info) et non du
++ * fourcc DRM : format d'entree, SBS0/SBS1, COLOR0/COLOR1, couleur de fond.
++ * Le BSP les relit a chaque image dans l'en-tete que le VE a ecrit ; notre
++ * pilote les deduit du fourcc, ce qui n'est correct que si l'en-tete dit la
++ * meme chose.
++ */
++static int afbc_in_fmt = -1;
++module_param_named(in_fmt, afbc_in_fmt, int, 0644);
++MODULE_PARM_DESC(in_fmt, "Code FBD_FMT.IN_FMT force (-1 = deduit du format DRM)");
++
++static int afbc_sbs = -1;
++module_param_named(sbs, afbc_sbs, int, 0644);
++MODULE_PARM_DESC(sbs, "SBS0/SBS1 forces (sbs0 | sbs1 << 2, -1 = deduit du format DRM)");
++
++static bool afbc_color_bsp;
++module_param_named(color_bsp, afbc_color_bsp, bool, 0644);
++MODULE_PARM_DESC(color_bsp, "COLOR0/COLOR1 derives des profondeurs de composantes (BSP)");
++
++static unsigned int afbc_bg_color;
++module_param_named(bg_color, afbc_bg_color, uint, 0644);
++MODULE_PARM_DESC(bg_color, "Valeur brute de FBD_OVL_BG_COLOR (defaut 0 ; BSP 0xff000000)");
++
++/*
++ * Masque des canaux qui exposent l'AFBC. La config DE33 n'en donne qu'un sur
++ * H616 (BIT(0)) ; la surcharge sert a verifier la carte des decompresseurs,
++ * avec le risque connu : un canal sans decompresseur fige le DE.
++ */
++static unsigned int afbc_mask_override = ~0U;
++module_param_named(afbc_mask, afbc_mask_override, uint, 0644);
++MODULE_PARM_DESC(afbc_mask, "Canaux exposant l'AFBC (0xffffffff = masque de la config DE33)");
++
++/*
++ * Contrainte de ligne du scaler. Le BSP saute de_vsu_fix_big_size() des que
++ * fbd_en est pose (de_rtmx.c), donc aucune coupure horizontale en AFBC. Une
++ * limite explicite teste l'hypothese "la ligne du scaler tient deux fois moins
++ * de pixels en 10 bits" ; 0 garde le comportement mesure du BSP.
++ */
++static unsigned int afbc_lb_max;
++module_param_named(lb_max, afbc_lb_max, uint, 0644);
++MODULE_PARM_DESC(lb_max, "Largeur source max du scaler en AFBC (0 = aucune limite, comme le BSP)");
++
++static bool afbc_v_ability;
++module_param_named(v_ability, afbc_v_ability, bool, 0644);
++MODULE_PARM_DESC(v_ability, "Appliquer le decoupage vertical de debit en AFBC (le BSP le saute)");
++
++unsigned int sun50i_afbc_channel_mask(unsigned int cfg_mask)
++{
++	return afbc_mask_override == ~0U ? cfg_mask : afbc_mask_override;
++}
++
++unsigned int sun50i_afbc_scanline_limit(void)
++{
++	return afbc_lb_max;
++}
++
++bool sun50i_afbc_v_ability(void)
++{
++	return afbc_v_ability;
++}
++
++/*
++ * Force une reecriture quand la valeur d'un parametre change. La cle couvre
++ * tous les reglages qui entrent dans la programmation statique du bloc FBD,
++ * sinon une bascule a chaud ne reprogrammerait rien.
++ */
++static u64 afbc_mode_applied = ~0ULL;
++static u32 afbc_bg_applied = ~0U;
++
++static u64 sun50i_afbc_mode_key(void)
++{
++	u64 key = afbc_fmt_seq;
++
++	key |= (u64)(afbc_vendor_align ? 1 : 0) << 32;
++	key |= (u64)(afbc_ovl_src ? 1 : 0) << 33;
++	key |= (u64)((afbc_in_fmt + 1) & 0xff) << 34;
++	key |= (u64)((afbc_sbs + 1) & 0x1f) << 42;
++	key |= (u64)(afbc_color_bsp ? 1 : 0) << 47;
++
++	return key;
++}
+ 
+ /*
+  * Enveloppe de la tache de vblank : drm_vblank_work doit etre le premier
+@@ -182,6 +268,64 @@ static void sun50i_afbc_vblank_program(struct kthread_work *kwork)
+ 		     upper_32_bits(cache->pending_addr));
+ }
+ 
++/*
++ * Profondeurs de composantes telles que le BSP les lit dans l'en-tete AFBC
++ * (de_fbd_get_info, de_fbd_atw.c) : Y/R, U/G, V/B, A. Les canaux G et B des
++ * formats RGB y portent un bit de plus que la valeur nominale, et l'alpha de
++ * RGBA1010102 vaut 2.
++ */
++static void sun50i_afbc_component_depths(u32 format, u32 depth[4])
++{
++	depth[0] = 8;
++	depth[1] = 8;
++	depth[2] = 8;
++	depth[3] = 0;
++
++	switch (format) {
++	case DRM_FORMAT_RGBA8888:
++		depth[1] = 9;
++		depth[2] = 9;
++		depth[3] = 8;
++		break;
++	case DRM_FORMAT_RGB888:
++		depth[1] = 9;
++		depth[2] = 9;
++		break;
++	case DRM_FORMAT_RGB565:
++		depth[0] = 6;
++		depth[1] = 7;
++		depth[2] = 7;
++		break;
++	case DRM_FORMAT_RGBA4444:
++		depth[0] = 4;
++		depth[1] = 5;
++		depth[2] = 5;
++		depth[3] = 4;
++		break;
++	case DRM_FORMAT_RGBA5551:
++		depth[0] = 5;
++		depth[1] = 6;
++		depth[2] = 6;
++		depth[3] = 1;
++		break;
++	case DRM_FORMAT_RGBA1010102:
++		depth[0] = 10;
++		depth[1] = 11;
++		depth[2] = 11;
++		depth[3] = 2;
++		break;
++	case DRM_FORMAT_YUYV:
++	case DRM_FORMAT_YUV420_8BIT:
++		break;
++	case DRM_FORMAT_Y210:
++	case DRM_FORMAT_YUV420_10BIT:
++		depth[0] = 10;
++		depth[1] = 10;
++		depth[2] = 10;
++		break;
++	}
++}
++
+ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 			       struct drm_plane *plane)
+ {
+@@ -191,8 +335,10 @@ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 	struct drm_gem_dma_object *gem;
+ 	struct sun8i_afbc_cache *cache = &layer->afbc_cache;
+ 	u32 base, val, src_w, src_h;
+-	u32 def_color0, def_color1, ctl;
++	u32 def_color0, def_color1, ctl, fmt_val;
++	u32 ovl_w, ovl_h;
+ 	dma_addr_t dma_addr;
++	u64 key;
+ 	bool rewrite;
+ 
+ 	base = sun50i_afbc_get_base(layer);
+@@ -209,12 +355,10 @@ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 	if (afbc_wait_vblank && !afbc_vblank_work && state->crtc)
+ 		drm_crtc_wait_one_vblank(state->crtc);
+ 
+-	if (afbc_mode_applied != (afbc_fmt_seq |
+-				  (afbc_vendor_align ? 0x80000000u : 0) |
+-				  (afbc_ovl_src ? 0x40000000u : 0))) {
+-		afbc_mode_applied = afbc_fmt_seq |
+-				    (afbc_vendor_align ? 0x80000000u : 0) |
+-				    (afbc_ovl_src ? 0x40000000u : 0);
++	key = sun50i_afbc_mode_key();
++	if (afbc_mode_applied != key || afbc_bg_applied != afbc_bg_color) {
++		afbc_mode_applied = key;
++		afbc_bg_applied = afbc_bg_color;
+ 		cache->valid = false;
+ 	}
+ 
+@@ -409,27 +553,40 @@ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 			     SUN50I_FBD_DEFAULT_COLOR1_VB(512);
+ 		break;
+ 	}
++	/*
++	 * Surcharges de diagnostic : le BSP derive SBS et format d'entree de
++	 * l'en-tete AFBC du tampon (de_fbd_get_info, de_fbd_atw.c), pas du
++	 * fourcc DRM. Elles permettent de balayer les combinaisons sur banc
++	 * sans reconstruire le noyau.
++	 */
++	if (afbc_sbs >= 0) {
++		val &= ~(SUN50I_FBD_FMT_SBS0(3) | SUN50I_FBD_FMT_SBS1(3));
++		val |= SUN50I_FBD_FMT_SBS0(afbc_sbs & 0x3);
++		val |= SUN50I_FBD_FMT_SBS1((afbc_sbs >> 2) & 0x3);
++	}
++	if (afbc_in_fmt >= 0) {
++		val &= ~SUN50I_FBD_FMT_IN_FMT(0x7f);
++		val |= SUN50I_FBD_FMT_IN_FMT(afbc_in_fmt & 0x7f);
++	}
++	fmt_val = val;
+ 	regmap_write(layer->regs, SUN50I_FBD_FMT(base), val);
+ 
+-
+ 	if (afbc_vendor_align && !afbc_ovl_src) {
+-		u32 ow = drm_rect_width(&state->dst);
+-		u32 oh = drm_rect_height(&state->dst);
+-
+-		val = SUN50I_FBD_OVL_SIZE_HEIGHT(oh);
+-		val |= SUN50I_FBD_OVL_SIZE_WIDTH(ow);
++		ovl_w = drm_rect_width(&state->dst);
++		ovl_h = drm_rect_height(&state->dst);
+ 	} else {
+-		val = SUN50I_FBD_OVL_SIZE_HEIGHT(src_h);
+-		val |= SUN50I_FBD_OVL_SIZE_WIDTH(src_w);
++		ovl_w = src_w;
++		ovl_h = src_h;
+ 	}
++	val = SUN50I_FBD_OVL_SIZE_HEIGHT(ovl_h);
++	val |= SUN50I_FBD_OVL_SIZE_WIDTH(ovl_w);
+ 	regmap_write(layer->regs, SUN50I_FBD_OVL_SIZE(base), val);
+ 
+ 	val = SUN50I_FBD_OVL_COOR_Y(0);
+ 	val |= SUN50I_FBD_OVL_COOR_X(0);
+ 	regmap_write(layer->regs, SUN50I_FBD_OVL_COOR(base), val);
+ 
+-	regmap_write(layer->regs, SUN50I_FBD_OVL_BG_COLOR(base),
+-		     SUN8I_MIXER_BLEND_COLOR_BLACK);
++	regmap_write(layer->regs, SUN50I_FBD_OVL_BG_COLOR(base), afbc_bg_color);
+ 	if (afbc_vendor_align) {
+ 		switch (format->format) {
+ 		case DRM_FORMAT_YUV420_10BIT:
+@@ -444,11 +601,29 @@ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 			break;
+ 		}
+ 	}
++	/*
++	 * COLOR0/COLOR1 du BSP : (1 << profondeur) - 1 par composante, relus
++	 * dans l'en-tete AFBC. Ne differe de la table du 6.12 que pour les
++	 * formats RGB, ou G et B sont declares sur un bit de plus.
++	 */
++	if (afbc_color_bsp) {
++		u32 depth[4];
++
++		sun50i_afbc_component_depths(format->format, depth);
++		def_color0 = ((1U << depth[0]) - 1) |
++			     (((1U << depth[3]) - 1) << 16);
++		def_color1 = ((1U << depth[2]) - 1) |
++			     (((1U << depth[1]) - 1) << 16);
++	}
+ 	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR0(base), def_color0);
+ 	regmap_write(layer->regs, SUN50I_FBD_DEFAULT_COLOR1(base), def_color1);
+ 
+ 	regmap_write(layer->regs, SUN50I_FBD_CTL(base), ctl);
+ 
++	DRM_DEBUG_DRIVER("FBD %ux%u ovl %ux%u fmt 0x%03x c0 0x%08x c1 0x%08x ctl 0x%08x\n",
++			 src_w, src_h, ovl_w, ovl_h, fmt_val,
++			 def_color0, def_color1, ctl);
++
+ 	cache->width = src_w;
+ 	cache->height = src_h;
+ 	cache->format = format->format;
+diff --git a/drivers/gpu/drm/sun4i/sun50i_afbc.h b/drivers/gpu/drm/sun4i/sun50i_afbc.h
+index 94d5eec..e303310 100644
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.h
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.h
+@@ -90,4 +90,13 @@ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 			       struct drm_plane *plane);
+ void sun50i_afbc_disable(struct sun8i_layer *layer);
+ 
++/*
++ * Reglages de diagnostic partages avec sun8i_vi_layer.c : masque des canaux
++ * qui exposent l'AFBC (initialisation des plans) et contrainte de ligne du
++ * scaler (update_coord). Definis dans sun50i_afbc.c.
++ */
++unsigned int sun50i_afbc_channel_mask(unsigned int cfg_mask);
++unsigned int sun50i_afbc_scanline_limit(void);
++bool sun50i_afbc_v_ability(void);
++
+ #endif
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+index a57abe9..3a08d69 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_layer.c
+@@ -150,7 +150,7 @@ static void sun8i_vi_layer_update_coord(struct sun8i_layer *layer,
+ 
+ 		required = src_h * 100 / dst_h;
+ 
+-		if (!afbc && ability < required) {
++		if ((!afbc || sun50i_afbc_v_ability()) && ability < required) {
+ 			DRM_DEBUG_DRIVER("Using vertical coarse scaling\n");
+ 			vm = src_h;
+ 			vn = (u32)ability * dst_h / 100;
+@@ -159,8 +159,15 @@ static void sun8i_vi_layer_update_coord(struct sun8i_layer *layer,
+ 
+ 		/* it seems that every RGB scaler has buffer for 2048 pixels */
+ 		scanline = subsampled ? layer->cfg->scanline_yuv : 2048;
++		/*
++		 * Le BSP saute de_vsu_fix_big_size() des que fbd_en est pose :
++		 * aucune coupure horizontale en AFBC. lb_max non nul impose une
++		 * limite explicite (0 = pas de limite, comme le BSP).
++		 */
++		if (afbc)
++			scanline = sun50i_afbc_scanline_limit();
+ 
+-		if (!afbc && src_w > scanline) {
++		if (scanline && src_w > scanline) {
+ 			DRM_DEBUG_DRIVER("Using horizontal coarse scaling\n");
+ 			hm = src_w;
+ 			hn = scanline;
+@@ -515,7 +522,8 @@ struct sun8i_layer *sun8i_vi_layer_init_one(struct drm_device *drm,
+ 		 * Kodi selectionne un plan incapable de le decoder et le DE
+ 		 * se fige (commit KMS qui ne se termine jamais).
+ 		 */
+-		if (layer->cfg->afbc_mask & BIT(phy_index))
++		if (sun50i_afbc_channel_mask(layer->cfg->afbc_mask) &
++		    BIT(phy_index))
+ 			modifiers = sun50i_layer_de3_modifiers;
+ 		else
+ 			modifiers = sun8i_layer_modifiers;

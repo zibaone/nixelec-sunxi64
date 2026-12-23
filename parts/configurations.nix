@@ -39,6 +39,250 @@
   flake.packages.aarch64-linux.orangepizero3-sd-image =
     self.nixosConfigurations.orangepizero3.config.system.build.sdImage;
 
+  # Banc 7.3 (gate G0) : même carte que `orangepizero3`, noyau `spike` —
+  # série Armbian 7.3 seule, sans les patches vendor 7.0. Image SD jetable,
+  # jamais déployée.
+  flake.nixosConfigurations."orangepizero3-73" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
+        # G2 (4K50 Main10) : un DPB P010 4K ne tient pas dans 256 Mio.
+        # `mkAfter` et non `mkForce` : forcer la liste remplaçait tous les
+        # paramètres hérités, y compris `console=ttyS0` — l'entrée extlinux
+        # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
+        # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
+        # reste et impose quand même cma=512M, qui passe en dernier.
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        # Accès de secours du banc : la config nue n'hérite pas des clés de
+        # l'image kiosque, et `/etc/ssh/authorized_keys.d/root` disparaîtrait
+        # au premier boot — verrouillage sans console série.
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  # Banc avec le noyau `media` (celui que visera le kiosque 4K) : même base que
+  # `orangepizero3-73`, seul le noyau change. Sert à mesurer les plans VI et
+  # l'AFBC sans toucher au banc de référence, qui garde le noyau spike.
+  flake.nixosConfigurations."orangepizero3-media" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      ../modules/bench-kodi.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-media;
+        # Le Kodi à mesurer : `kodi-kiosk`, exactement ce que consomme le
+        # profil `kodi-standalone` de la flotte — pas le `kodi` générique, qui
+        # est construit contre un autre nixpkgs (overlay kiosque absent) et ne
+        # se comporte pas pareil (serveur web notamment).
+        nixelec.benchKodi.enable = true;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
+        # Banc en etat valide : decode en P010 lineaire et scanout par le
+        # plan VI, ce qui est prouve. L'AFBC reste experimental et se teste
+        # avec `kernel-sunxi64-media-afbc` (backlog #70).
+        nixelec.benchKodi.afbc = false;
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-media-toplevel" =
+    self.nixosConfigurations."orangepizero3-media".config.system.build.toplevel;
+
+  # Variante experimentale : meme banc, noyau avec decompresseur AFBC et Kodi
+  # qui demande des buffers AFBC au decodeur. Sert uniquement a valider le
+  # bloc FBD des canaux VI ; ne pas deployer (backlog #70).
+  flake.nixosConfigurations."orangepizero3-media-afbc" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      self.nixosModules.wifi-uwe5622
+      ../examples/zero3-base.nix
+      ../modules/bench-kodi.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-media-afbc;
+        nixelec.benchKodi.enable = true;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
+        nixelec.benchKodi.afbc = true;
+        # WiFi UWE5622 du banc : evite le RJ45 en direct. Le pilote et le
+        # microcode viennent de la couche ; l'association reste hors magasin :
+        # le fichier de reseaux est lu au demarrage et peut etre depose apres
+        # l'installation (aucun PSK dans le store Nix).
+        nixelec.wifi = {
+          enable = true;
+          networksFile = "/var/lib/wifi/wpa_supplicant.conf";
+        };
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-media-afbc-toplevel" =
+    self.nixosConfigurations."orangepizero3-media-afbc".config.system.build.toplevel;
+
+  # Contrôle du bisect ouverture 2026-12-02 : meme banc, meme Kodi, mais le
+  # noyau spike (7.3.6 + serie Armbian seule, sans les 28 patches media ni le
+  # patch VI). Sert a decider si le blocage KMS (`drm_crtc_commit_wait`) vient
+  # de nos ajouts ou de 7.3 lui-meme.
+  flake.nixosConfigurations."orangepizero3-73-bench" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.orangepizero3
+      self.nixosModules.sd-image
+      ../examples/zero3-base.nix
+      ../modules/bench-kodi.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike;
+        nixelec.benchKodi.enable = true;
+        nixelec.benchKodi.package = inputs.v4l2request.packages.aarch64-linux.kodi-kiosk;
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."orangepizero3-73-bench-toplevel" =
+    self.nixosConfigurations."orangepizero3-73-bench".config.system.build.toplevel;
+
+  # Banc 7.3 sur la Transpeed 8K618-T : son DTS est déjà dans l'arbre
+  # Armbian `sunxi-7.3` (`sun50i-h618-transpeed-8k618-t.dts`), donc aucune
+  # patch board à porter — contrairement au H96, dont le DTS est un patch
+  # nixelec `sunxi-7.0-h96-max` absent du profil spike.
+  flake.nixosConfigurations."transpeed-73" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.transpeed-8k618-t
+      self.nixosModules.wifi-client
+      self.nixosModules.sd-image
+      ../examples/transpeed-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-transpeed;
+        # `mkAfter` et non `mkForce` : forcer la liste remplaçait tous les
+        # paramètres hérités, y compris `console=ttyS0` — l'entrée extlinux
+        # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
+        # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
+        # reste et impose quand même cma=512M, qui passe en dernier.
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        # Le chargeur de ces box ne sait pas décompresser un initrd zstd :
+        # `booti` répond « Wrong Ramdisk Image Format » et une entrée extlinux
+        # ne démarre jamais (mesuré sur la H96 le 2026-11-30 ; le système 7.0
+        # qui bootait avait, lui, un initrd gzip). NixOS compresse en zstd par
+        # défaut : on force gzip pour cette famille.
+        boot.initrd.compressor = "gzip";
+        # Banc sans Kodi ni écran : les services du kiosque hérités de la base
+        # attendent 180 s le JSON-RPC de Kodi puis échouent, ce qui retarde
+        # `multi-user.target` de trois minutes à chaque boot (mesuré le
+        # 2026-11-30). Ils n'ont rien à faire sur un banc.
+        systemd.services.kodi-addons.enable = false;
+        systemd.services.kodi-settings.enable = false;
+        systemd.services.kodi-cec-defaults.enable = false;
+        # Banc : console série en accès de secours, comme la cible H96.
+        systemd.services."serial-getty@ttyS0".enable = true;
+        services.getty.autologinUser = "root";
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."transpeed-73-sd-image" =
+    self.nixosConfigurations."transpeed-73".config.system.build.sdImage;
+
+  # Banc 7.3 sur la H96 Max H618. La box n'a pas de slot SD : l'image ne sert
+  # pas à flasher mais à transporter la closure vers l'eMMC. Son DTS n'existe
+  # pas dans l'arbre 7.3, il vient du patch board `sunxi-7.0-h96-max`, que
+  # `kernel-sunxi64-spike-h96` applique.
+  # Limite assumée : le profil spike ne porte pas les patches Ethernet vendor
+  # (AC300/EMAC1), donc cette image boote sans réseau — elle prouve le DTS sur
+  # 7.3, elle ne rend pas la box pilotable à distance.
+  flake.nixosConfigurations."h96-max-618-73" = inputs.nixpkgs.lib.nixosSystem {
+    system = "aarch64-linux";
+    modules = [
+      self.nixosModules.h96-max-h618
+      self.nixosModules.sd-image
+      # La box n'a pas de slot SD : la racine est la eMMC, étiquetée
+      # `nixelec-h96` (c'est ce que porte son système 7.0). `sd-image` déclare
+      # `root=LABEL=nixos`, donc on impose la bonne étiquette en dernier — le
+      # noyau retient le dernier `root=`. Sans ça l'initrd cherche une carte SD
+      # inexistante et la box panique (mesuré le 2026-11-30, silencieusement
+      # parce que `console=` avait sauté avec).
+      self.nixosModules.mac-from-sid
+      ../examples/h96-max-base.nix
+      {
+        nixelec.kernelPackage = self.packages.aarch64-linux.kernel-sunxi64-spike-h96;
+        # `mkAfter` et non `mkForce` : forcer la liste remplaçait tous les
+        # paramètres hérités, y compris `console=ttyS0` — l'entrée extlinux
+        # s'est retrouvée avec `init=… cma=512M` seulement, et la box bootait
+        # sans rien dire sur la série (mesuré le 2026-11-30). Ajouter garde le
+        # reste et impose quand même cma=512M, qui passe en dernier.
+        boot.kernelParams = inputs.nixpkgs.lib.mkAfter [
+          "root=LABEL=nixelec-h96"
+          "console=ttyS0,115200"
+          "cma=512M"
+        ];
+        # U-Boot 2025.04 de la box ne décompresse pas un initrd zstd : il répond
+        # « Wrong Ramdisk Image Format » et l'entrée extlinux ne démarre jamais
+        # (mesuré le 2026-11-30 ; le système 7.0 qui bootait avait un initrd
+        # gzip). NixOS compresse en zstd par défaut : on force gzip ici.
+        boot.initrd.compressor = "gzip";
+        # Banc sans Kodi ni écran : les services du kiosque hérités de
+        # `h96-max-base.nix` attendent 180 s le JSON-RPC de Kodi puis échouent,
+        # ce qui retarde `multi-user.target` de trois minutes à chaque boot
+        # (mesuré le 2026-11-30). Ils n'ont rien à faire sur un banc.
+        systemd.services.kodi-addons.enable = false;
+        systemd.services.kodi-settings.enable = false;
+        systemd.services.kodi-cec-defaults.enable = false;
+        # Banc sans écran : la console série est le seul accès quand le réseau
+        # ne monte pas. Sans getty, le boot finit dans le silence et la box est
+        # perdue jusqu'au cycle d'alimentation (mesuré le 2026-11-30).
+        systemd.services."serial-getty@ttyS0".enable = true;
+        services.getty.autologinUser = "root";
+        users.users.root.openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPCKiX8XOgBhT9fo8J+/h79CV6UkhnAM1d4TOcDhzomi m@acer-aspire"
+        ];
+      }
+    ];
+  };
+
+  flake.packages.aarch64-linux."h96-max-618-73-sd-image" =
+    self.nixosConfigurations."h96-max-618-73".config.system.build.sdImage;
+
+  flake.packages.aarch64-linux."orangepizero3-73-sd-image" =
+    self.nixosConfigurations."orangepizero3-73".config.system.build.sdImage;
+
   flake.packages.aarch64-linux.transpeed-8k618-t-sd-image =
     self.nixosConfigurations.transpeed-8k618-t.config.system.build.sdImage;
 

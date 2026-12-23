@@ -1,0 +1,304 @@
+Latch FBD v1 : adresse ecrite dans le thread TCON avant l'event de flip.
+Desactive par defaut (latch=N) ; changements de config sur le chemin lent.
+
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+@@ -28,6 +28,7 @@
+ #include "sun4i_drv.h"
+ #include "sunxi_engine.h"
+ #include "sun4i_tcon.h"
++#include "sun50i_afbc.h"
+ 
+ /*
+  * While this isn't really working in the DRM theory, in practice we
+@@ -74,7 +75,12 @@
+ 		WARN_ON(drm_crtc_vblank_get(crtc) != 0);
+ 
+ 		spin_lock_irqsave(&dev->event_lock, flags);
+-		scrtc->event = crtc->state->event;
++		/* Latch : ne publier l'event qu'au flush, apres arming de
++		 * l'adresse FBD, pour garantir "event envoye => adresse ecrite". */
++		if (sun50i_afbc_latch_enabled())
++			scrtc->pending_event = crtc->state->event;
++		else
++			scrtc->event = crtc->state->event;
+ 		spin_unlock_irqrestore(&dev->event_lock, flags);
+ 		crtc->state->event = NULL;
+ 	}
+@@ -88,10 +94,18 @@
+ {
+ 	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(crtc);
+ 	struct drm_pending_vblank_event *event = crtc->state->event;
++	unsigned long flags;
+ 
+ 	DRM_DEBUG_DRIVER("Committing plane changes\n");
+ 
+ 	sunxi_engine_commit(scrtc->engine, crtc, state);
++
++	if (scrtc->pending_event) {
++		spin_lock_irqsave(&crtc->dev->event_lock, flags);
++		scrtc->event = scrtc->pending_event;
++		scrtc->pending_event = NULL;
++		spin_unlock_irqrestore(&crtc->dev->event_lock, flags);
++	}
+ 
+ 	if (event) {
+ 		crtc->state->event = NULL;
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.h
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.h
+@@ -12,6 +12,7 @@
+ struct sun4i_crtc {
+ 	struct drm_crtc			crtc;
+ 	struct drm_pending_vblank_event	*event;
++	struct drm_pending_vblank_event	*pending_event;
+ 
+ 	struct sunxi_engine		*engine;
+ 	struct sun4i_tcon		*tcon;
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.c
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+@@ -5,6 +5,8 @@
+ 
+ #include <linux/device.h>
+ #include <linux/module.h>
++#include <linux/regmap.h>
++#include <linux/spinlock.h>
+ #include <drm/drm_blend.h>
+ #include <drm/drm_vblank.h>
+ #include <drm/drm_vblank_work.h>
+@@ -127,6 +129,52 @@
+  */
+ static bool afbc_wait_vblank = true;
+ 
++/* Latch v1 : le TCON ecrit LADDR/HADDR dans son thread, avant l'event de flip.
++ * Defaut desactive : l'A/B wait_vblank reste reproductible sans rebuild. */
++static bool afbc_latch;
++module_param_named(latch, afbc_latch, bool, 0644);
++MODULE_PARM_DESC(latch, "Latcher l'adresse FBD dans le thread IRQ TCON (v1)");
++
++static DEFINE_SPINLOCK(afbc_latch_lock);
++static struct regmap *latch_regs;
++static u32 latch_base;
++static u64 latch_addr;
++static bool latch_armed;
++
++bool sun50i_afbc_latch_enabled(void)
++{
++	return afbc_latch;
++}
++EXPORT_SYMBOL_GPL(sun50i_afbc_latch_enabled);
++
++bool sun50i_afbc_latch_take(struct regmap **regs, u32 *base, u64 *addr)
++{
++	unsigned long flags;
++	bool armed;
++
++	spin_lock_irqsave(&afbc_latch_lock, flags);
++	armed = latch_armed;
++	if (armed) {
++		*regs = latch_regs;
++		*base = latch_base;
++		*addr = latch_addr;
++		latch_armed = false;
++	}
++	spin_unlock_irqrestore(&afbc_latch_lock, flags);
++	return armed;
++}
++EXPORT_SYMBOL_GPL(sun50i_afbc_latch_take);
++
++void sun50i_afbc_latch_disarm(void)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&afbc_latch_lock, flags);
++	latch_armed = false;
++	spin_unlock_irqrestore(&afbc_latch_lock, flags);
++}
++EXPORT_SYMBOL_GPL(sun50i_afbc_latch_disarm);
++
+ /*
+  * Variante sans attente bloquante : le bloc FBD est programme depuis une tache
+  * de vblank, qui s'execute au debut du blanking avant l'evenement de vblank
+@@ -326,6 +374,19 @@
+ 	}
+ }
+ 
++static void sun50i_afbc_latch_arm(struct sun8i_layer *layer, u32 base,
++				  dma_addr_t addr)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&afbc_latch_lock, flags);
++	latch_regs = layer->regs;
++	latch_base = base;
++	latch_addr = addr;
++	latch_armed = true;
++	spin_unlock_irqrestore(&afbc_latch_lock, flags);
++}
++
+ void sun50i_afbc_atomic_update(struct sun8i_layer *layer,
+ 			       struct drm_plane *plane)
+ {
+@@ -339,21 +400,17 @@
+ 	u32 ovl_w, ovl_h;
+ 	dma_addr_t dma_addr;
+ 	u64 key;
+-	bool rewrite;
++	bool rewrite, latch_ok;
+ 
+ 	base = sun50i_afbc_get_base(layer);
+ 
+ 	/*
+ 	 * Le bloc FBD (base + 0x5000) est hors du jeu de registres de couche que
+ 	 * le mixer bascule via GLOBAL_DBUFF : une ecriture en pleine trame change
+-	 * l'adresse de balayage au milieu de l'image et le decompresseur continue
+-	 * avec un etat incoherent. En programmant juste apres le debut du vblank,
+-	 * la trame active est balayee entierement avec la nouvelle configuration.
+-	 * Mesure du 2026-12-05 : image figee correcte, bas de l'image corrompu des
+-	 * qu'un nouveau tampon est programme.
++	 * l'adresse de balayage au milieu de l'image. Le latch v1 ne couvre que
++	 * le flip "meme config, nouvelle adresse" : toute reecriture de la config
++	 * reste sur le chemin lent avec wait_vblank.
+ 	 */
+-	if (afbc_wait_vblank && !afbc_vblank_work && state->crtc)
+-		drm_crtc_wait_one_vblank(state->crtc);
+ 
+ 	key = sun50i_afbc_mode_key();
+ 	if (afbc_mode_applied != key || afbc_bg_applied != afbc_bg_color) {
+@@ -394,7 +451,21 @@
+ 	DRM_DEBUG_DRIVER("Using GEM @ %pad\n", &gem->dma_addr);
+ 	dma_addr = gem->dma_addr + fb->offsets[0];
+ 
+-	if (afbc_vblank_work && state->crtc) {
++	latch_ok = afbc_latch && state->crtc &&
++		   layer->cfg->de_type == SUN8I_MIXER_DE33 &&
++		   !afbc_vblank_work && !afbc_rewrite_always && cache->valid &&
++		   cache->width == src_w && cache->height == src_h &&
++		   cache->format == format->format && cache->ctl == ctl &&
++		   cache->crop_x == (state->src.x1 >> 16) &&
++		   cache->crop_y == (state->src.y1 >> 16);
++
++	if (latch_ok) {
++		sun50i_afbc_latch_arm(layer, base, dma_addr);
++	} else if (afbc_wait_vblank && !afbc_vblank_work && state->crtc) {
++		drm_crtc_wait_one_vblank(state->crtc);
++	}
++
++	if (afbc_vblank_work && state->crtc && !latch_ok) {
+ 		struct sun50i_afbc_vbwork *vb = cache->vbwork;
+ 
+ 		if (!vb) {
+@@ -411,7 +482,7 @@
+ 		cache->pending_addr = dma_addr;
+ 		cache->pending = true;
+ 		drm_vblank_work_schedule(&vb->work, 0, false);
+-	} else {
++	} else if (!latch_ok) {
+ 		regmap_write(layer->regs, SUN50I_FBD_LADDR(base),
+ 			     lower_32_bits(dma_addr));
+ 		regmap_write(layer->regs, SUN50I_FBD_HADDR(base),
+@@ -639,6 +710,8 @@
+ {
+ 	u32 base = sun50i_afbc_get_base(layer);
+ 
++	sun50i_afbc_latch_disarm();
++
+ 	if (layer->afbc_cache.vbwork)
+ 		drm_vblank_work_cancel_sync(
+ 			&((struct sun50i_afbc_vbwork *)layer->afbc_cache.vbwork)->work);
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.h
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.h
+@@ -82,6 +82,11 @@
+ 
+ struct sun8i_layer;
+ struct drm_plane;
++struct regmap;
++
++bool sun50i_afbc_latch_enabled(void);
++bool sun50i_afbc_latch_take(struct regmap **regs, u32 *base, u64 *addr);
++void sun50i_afbc_latch_disarm(void);
+ 
+ bool sun50i_afbc_format_mod_supported(struct sun8i_layer *layer,
+ 				      u32 format, u64 modifier);
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
+@@ -33,6 +33,7 @@
+ #include "sun4i_crtc.h"
+ #include "sun4i_drv.h"
+ #include "sun4i_lvds.h"
++#include "sun50i_afbc.h"
+ #include "sun4i_rgb.h"
+ #include "sun4i_tcon.h"
+ #include "sun6i_mipi_dsi.h"
+@@ -914,6 +915,29 @@
+ 	return HRTIMER_NORESTART;
+ }
+ 
++/* Latch v1 : ecrire l'adresse FBD avant de liberer l'event de flip.
++ * Le regmap MMIO prend un spinlock : ce thread s'execute en contexte process,
++ * pas dans le handler IRQ ou le spinlock pourrait deadlocker. */
++static irqreturn_t sun4i_tcon_latch_thread(int irq, void *private)
++{
++	struct sun4i_tcon *tcon = private;
++	struct drm_device *drm = tcon->drm;
++	struct sun4i_crtc *scrtc = tcon->crtc;
++	struct regmap *regs;
++	u32 base;
++	u64 addr;
++
++	if (sun50i_afbc_latch_take(&regs, &base, &addr)) {
++		regmap_write(regs, SUN50I_FBD_LADDR(base), lower_32_bits(addr));
++		regmap_write(regs, SUN50I_FBD_HADDR(base), upper_32_bits(addr));
++	}
++
++	drm_crtc_handle_vblank(&scrtc->crtc);
++	sun4i_tcon_finish_page_flip(drm, scrtc);
++
++	return IRQ_HANDLED;
++}
++
+ static irqreturn_t sun4i_tcon_handler(int irq, void *private)
+ {
+ 	struct sun4i_tcon *tcon = private;
+@@ -928,13 +952,6 @@
+ 			SUN4I_TCON_GINT0_VBLANK_INT(1) |
+ 			SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT)))
+ 		return IRQ_NONE;
+-
+-	if (tcon->quirks->vblank_delay) {
+-		hrtimer_start(&tcon->flip_timer, us_to_ktime(250), HRTIMER_MODE_REL);
+-	} else {
+-		drm_crtc_handle_vblank(&scrtc->crtc);
+-		sun4i_tcon_finish_page_flip(drm, scrtc);
+-	}
+ 
+ 	/* Acknowledge the interrupt */
+ 	regmap_update_bits(tcon->regs, SUN4I_TCON_GINT0_REG,
+@@ -942,6 +959,16 @@
+ 			   SUN4I_TCON_GINT0_VBLANK_INT(1) |
+ 			   SUN4I_TCON_GINT0_TCON0_TRI_FINISH_INT,
+ 			   0);
++
++	if (tcon->quirks->vblank_delay) {
++		hrtimer_start(&tcon->flip_timer, us_to_ktime(250), HRTIMER_MODE_REL);
++	} else if (sun50i_afbc_latch_enabled()) {
++		/* Invariant : event envoye => adresse deja ecrite. */
++		return IRQ_WAKE_THREAD;
++	} else {
++		drm_crtc_handle_vblank(&scrtc->crtc);
++		sun4i_tcon_finish_page_flip(drm, scrtc);
++	}
+ 
+ 	/*
+ 	 * Current scanout position: bits[11:0] = line (counter runs 0..vtotal).
+@@ -1006,8 +1033,9 @@
+ 	if (irq < 0)
+ 		return irq;
+ 
+-	ret = devm_request_irq(dev, irq, sun4i_tcon_handler, 0,
+-			       dev_name(dev), tcon);
++	ret = devm_request_threaded_irq(dev, irq, sun4i_tcon_handler,
++					sun4i_tcon_latch_thread, 0,
++					dev_name(dev), tcon);
+ 	if (ret) {
+ 		dev_err(dev, "Couldn't request the IRQ\n");
+ 		return ret;

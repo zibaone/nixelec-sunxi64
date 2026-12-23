@@ -45,15 +45,16 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1795039015,
-        "narHash": "sha256-Qik5cE2ldu6riwlTFsivrBk3MKgBsHl/qMgaRvaHBTY=",
+        "lastModified": 1795979501,
+        "narHash": "sha256-5N7qjoosBNTXuwxX9Z3+LL/WiD8isibk+WHpPy7bUCw=",
         "owner": "zibaone",
         "repo": "nixbian",
-        "rev": "6aaad2449f63488b28819f9b85479b560fa4b656",
+        "rev": "1f3dcbd15e3c5dc588720f84393fd1d2c9dd2d68",
         "type": "github"
       },
       "original": {
         "owner": "zibaone",
+        "ref": "spike/h618-7.3-4k",
         "repo": "nixbian",
         "type": "github"
       }
@@ -132,7 +133,8 @@
         "flake-parts": "flake-parts",
         "nixbian": "nixbian",
         "nixelec-common": "nixelec-common",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "v4l2request": "v4l2request"
       }
     },
     "systems": {
@@ -147,6 +149,27 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default",
+        "type": "github"
+      }
+    },
+    "v4l2request": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797243683,
+        "narHash": "sha256-4kgZt/VlLyAJ+HMC9TynJwYReZO7sl3iZGMOJImmRa4=",
+        "owner": "zibaone",
+        "repo": "nix-v4l2-request",
+        "rev": "52e38887ef7c83d07e8c7510024fe68a8e3b95d7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zibaone",
+        "repo": "nix-v4l2-request",
+        "rev": "52e38887ef7c83d07e8c7510024fe68a8e3b95d7",
         "type": "github"
       }
     }
