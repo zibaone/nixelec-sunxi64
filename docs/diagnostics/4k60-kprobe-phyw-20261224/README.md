@@ -9,9 +9,23 @@ atteint réellement le registre PHY `0x06` à 594 MHz.
 x0h08yd8… : K=/nix/store/ni9qnh6d…/Image   new(593,4 MHz 0x1a40)=0  old(594 MHz 0x1a40)=1
 1wx1zzag… : K=/nix/store/9sw2rjj6…/Image   new(593,4 MHz 0x1a40)=1  old(594 MHz 0x1a40)=0
 ```
-`0008` est bien compilé dans `1wx1zzag…`. Scan byte-level de `9sw2rjj6…/Image` :
-- `0x1360278` : `c0 90 5e 23 00 00 00 00 40 1a 03 00 4c 3b 03 00 64 5a 03 00` (= 593 400 000 → `0x1a40`, suivi du sentinelle `ff ff ff ff`),
-- `0x1360290` et `0x13604a0` : `80 b8 67 23 00 00 00 00 7c 1a 03 00 4c 3b 03 00 64 5a 03 00` (= 594 000 000 → `0x1a7c`, 2 occurrences, chacune suivie du sentinelle).
+`0008` est compilé dans `9sw2rjj6…`. Scan byte-level de `9sw2rjj6…/Image` :
+- `0x1360270` : `c0 90 5e 23 00 00 00 00 40 1a 03 00 4c 3b 03 00 64 5a 03 00`
+  (= 593 400 000 → `0x1a40`), **suivi à `0x1360288` de**
+  `80 b8 67 23 00 00 00 00 7c 1a 03 00 4c 3b 03 00 64 5a 03 00`
+  (= 594 000 000 → `0x1a7c`, présent 2 fois au total, H616 et H6),
+  puis du sentinelle `~0UL`. (Correction : une note antérieure disait à tort
+  que la ligne 593,4 était suivie du sentinelle.)
+
+**Correction décisive (build-id)** : le noyau réellement en mémoire pendant
+cette trace était **`ni9qnh6d…` (l'ancien, sans `0008`)**, pas `9sw2rjj6…` :
+`build-id=/sys/kernel/notes = 3bc36dacc6670646357cf9e15c8b2684972d1b22`
+→ 1 occurrence dans `ni9qnh6d…/Image`, 0 dans `9sw2rjj6…/Image`.
+`extlinux.conf` avait `LINUX ../nixos/ni9qnh6d…-Image` et `APPEND
+init=/nix/store/1wx1zzag…/init` (seul le hash `init=` avait été remplacé à la
+main) ; `/run/booted-system/kernel` déduit le noyau de la génération `init`
+et indiquait à tort `9sw2rjj6…/Image`. La trace `0x1a40` est donc cohérente
+avec le code : **elle n'a pas testé `0008`**.
 
 ## Kprobe
 
@@ -24,8 +38,18 @@ echo 'p:phyw dw_hdmi_phy_i2c_write data=$arg2:x16 addr=$arg3:x8' > /sys/kernel/t
 
 Voir `trace-phyw-30.txt`, `trace-phyw-60.txt`, `phyregs-60.txt`.
 
-## Conclusion
+## Conclusion (corrigée après build-id)
 
-Le pilote **n'écrit jamais `0x1a7c`** : à 594 MHz il écrit `0x1a40` (ligne 593,4 MHz de la table patchée) alors que `cur_ctr`/`phy_config` prennent les valeurs 594 MHz (`0x10`, `0x8029`, `0x008a`). L'hypothèse « bits 2–5 non relisibles » est écartée (ce sont les données écrites qui valent `0x1a40`). Le verdict antérieur « `86cab9d` testé → Strié comme avant → réfuté » est **retiré** : le patch n'a jamais atteint le PHY. On est dans la ligne 2 du tableau Claude (« le pilote choisit une autre ligne que prévu ; tracer la sélection de table »). `essai` est suspendu jusqu'à observation de `0x1a7c` dans la trace.
+La trace `0x1a40` a été prise avec **l'ancien noyau `ni9qnh6d` en mémoire**
+(build-id ci-dessus), donc elle est cohérente avec l'absence de `0008` et
+**ne teste pas `86cab9d`**. Le verdict antérieur « `86cab9d` testé → Strié
+comme avant → réfuté » reste **retiré** : il faut booter réellement
+`9sw2rjj6…/Image` (ligne `LINUX` + `INITRD`) puis retracer pour observer
+`data=0x1a7c addr=0x6`. Par ailleurs `blank/unblank` ne déclenche **aucune**
+écriture PHY (kprobe muet), ce qui invalide les 180 cycles comme test de
+reconfiguration ; les passes 30 Hz + HPD (`irq/301-6000000-82`) écrivent les
+valeurs 297 MHz et produisent `PHY PLL failed to lock` (7 cumulés sur la
+session), défaut distinct à suivre indépendamment de 594 MHz.
+`mesure-4k60.sh essai` reste suspendu.
 
 État : `.28` sur `1wx1zzag…` `@60`, Kodi arrêté, kprobe retirée, `STAT0=0xF3` ; 7 `PHY PLL failed to lock` cumulés pendant les changements de mode de la session.
