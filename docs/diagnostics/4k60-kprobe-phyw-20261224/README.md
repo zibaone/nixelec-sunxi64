@@ -52,4 +52,20 @@ valeurs 297 MHz et produisent `PHY PLL failed to lock` (7 cumulés sur la
 session), défaut distinct à suivre indépendamment de 594 MHz.
 `mesure-4k60.sh essai` reste suspendu.
 
+## Après boot réel de `9sw2rjj6…/Image` (trace `trace-phyw-real9sw.txt`)
+
+En alignant `LINUX ../nixos/9sw2rjj6…-Image` + `APPEND init=/nix/store/1wx1zzag…/init`,
+le noyau avec `0008` tourne réellement :
+- `cfg: clk=594000000` → **`phyw: data=0x1a7c addr=0x6`**, `0x10@0x10`,
+  `0x8029@0x9`, `0x8a@0xe`, `0x6@0x17`, `0x0@0x19`, `0x8000@0x5`, `0x3@0x15` ;
+- relecture **`0x06 = 0x1a7c`** (`raw=0x7c1a`) ;
+- 3 passes `cfg: clk=297000000` → `data=0x40 addr=0x6`, avec
+  `PHY PLL failed to lock` cumulés à 5 pendant les changements de mode/HPD
+  (défaut distinct à 297 MHz, valeurs identiques avec/sans `0008`).
+
+La prédiction de Claude est confirmée : `0008` écrit bien `0x1a7c` dès que le
+noyau compilé est effectivement booté. `86cab9d` peut maintenant être évalué
+sur la fiabilité du verrouillage avec `mesure-4k60.sh essai` (5 boots par
+génération en alternant).
+
 État : `.28` sur `1wx1zzag…` `@60`, Kodi arrêté, kprobe retirée, `STAT0=0xF3` ; 7 `PHY PLL failed to lock` cumulés pendant les changements de mode de la session.

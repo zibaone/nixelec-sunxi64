@@ -1,0 +1,60 @@
+# Trace kprobe phyw + cfg sur le VRAI noyau 9sw2rjj6… (0008 compilé)
+# build-id en mémoire = b58f5f6d5e3284e9d37e2eccfff227db07bc0ac2
+# (grep -obUaP de ce build-id dans l'Image brute = 0 hit, mais LINUX=
+#  ../nixos/9sw2rjj6…-Image et /run/booted-system/kernel = 9sw2rjj6…/Image ;
+#  la preuve fonctionnelle est la trace ci-dessous : 0x1a7c)
+# cmdline : init=/nix/store/1wx1zzag…/init video=HDMI-A-1:3840x2160@60
+# Déclencheur : modetest -s 68@66:3840x2160-30 -d puis -60 -d (pas blank)
+# 70 lignes au total : 3 passes clk=297000000 (data=0x40 addr=0x6),
+# puis 1 passe clk=594000000 (data=0x1a7c addr=0x6).
+
+        modetest-1628    [000] d....   103.850078: cfg: (hdmi_phy_configure_dwc_hdmi_3d_tx+0x0/0x158) clk=297000000
+        modetest-1628    [000] d....   103.850095: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x40 addr=0x6
+        modetest-1628    [000] d....   103.851103: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+        modetest-1628    [000] d....   103.852108: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x19 addr=0x10
+        modetest-1628    [000] d....   103.853114: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+        modetest-1628    [000] d....   103.854120: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+        modetest-1628    [000] d....   103.855125: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x4 addr=0x19
+        modetest-1628    [000] d....   103.856130: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8039 addr=0x9
+        modetest-1628    [000] d....   103.857137: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x22b addr=0xe
+        modetest-1628    [000] d....   103.858143: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+ irq/300-6000000-85      [000] d....   112.168332: cfg: (hdmi_phy_configure_dwc_hdmi_3d_tx+0x0/0x158) clk=297000000
+ irq/300-6000000-85      [000] d....   112.168349: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x40 addr=0x6
+ irq/300-6000000-85      [000] d....   112.169357: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+ irq/300-6000000-85      [000] d....   112.170363: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x19 addr=0x10
+ irq/300-6000000-85      [000] d....   112.171368: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+ irq/300-6000000-85      [000] d....   112.172374: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+ irq/300-6000000-85      [000] d....   112.173380: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x4 addr=0x19
+ irq/300-6000000-85      [000] d....   112.174385: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8039 addr=0x9
+ irq/300-6000000-85      [000] d....   112.175390: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x22b addr=0xe
+ irq/300-6000000-85      [000] d....   112.176395: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+ irq/300-6000000-85      [000] d....   137.491810: cfg: (hdmi_phy_configure_dwc_hdmi_3d_tx+0x0/0x158) clk=297000000
+ irq/300-6000000-85      [000] d....   137.491827: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x40 addr=0x6
+ irq/300-6000000-85      [000] d....   137.492836: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+ irq/300-6000000-85      [000] d....   137.493842: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x19 addr=0x10
+ irq/300-6000000-85      [000] d....   137.494848: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+ irq/300-6000000-85      [000] d....   137.495854: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+ irq/300-6000000-85      [000] d....   137.496859: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x4 addr=0x19
+ irq/300-6000000-85      [000] d....   137.497864: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8039 addr=0x9
+ irq/300-6000000-85      [000] d....   137.498871: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x22b addr=0xe
+ irq/300-6000000-85      [000] d....   137.499877: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+        modetest-1628    [002] d....   168.203904: cfg: (hdmi_phy_configure_dwc_hdmi_3d_tx+0x0/0x158) clk=594000000
+        modetest-1628    [002] d....   168.203923: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x1a7c addr=0x6
+        modetest-1628    [002] d....   168.204931: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+        modetest-1628    [002] d....   168.205936: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x10 addr=0x10
+        modetest-1628    [002] d....   168.206941: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+        modetest-1628    [002] d....   168.207950: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+        modetest-1628    [002] d....   168.208957: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x19
+        modetest-1628    [002] d....   168.209963: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8029 addr=0x9
+        modetest-1628    [002] d....   168.210967: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8a addr=0xe
+        modetest-1628    [002] d....   168.211973: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+
+# Relecture PHY après la passe 594 MHz :
+# CONF0=0x2e STAT0=0xf2
+# 0x06: raw=0x7c1a swapped=0x1a7c  <- 0008 actif
+# 0x09: raw=0x2980 swapped=0x8029
+# 0x0e: raw=0x8a00 swapped=0x008a
+# 0x17: raw=0x0600 swapped=0x0006
+# 0x19: raw=0x0000 swapped=0x0000
+# dmesg PHY PLL failed to lock = 5 (cumulés pendant les changements de mode /
+# HPD à 297 MHz, dont les 3 passes clk=297000000 ci-dessus)
