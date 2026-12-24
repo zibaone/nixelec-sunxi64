@@ -1,0 +1,34 @@
+# Trace kprobe phyw — passe 30 Hz + 2 HPD (irq/301-6000000-82)
+# 1wx1zzag…, console 594 MHz au moment de la trace, modetest -s ...-30 -d puis HPD
+# dmesg après la 3e passe :
+# [18199.520396] sun8i-dw-hdmi 6000000.hdmi: PHY PLL failed to lock
+# [18209.736390] sun4i-drm display-engine: [drm] *ERROR* flip_done timed out
+# [18209.736413] sun4i-drm display-engine: [drm] *ERROR* [CRTC:66:crtc-1] commit wait timed out
+
+        modetest-652181  [001] d.... 18165.896134: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x40 addr=0x6
+        modetest-652181  [001] d.... 18165.897151: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+        modetest-652181  [001] d.... 18165.898157: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x19 addr=0x10
+        modetest-652181  [001] d.... 18165.899162: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+        modetest-652181  [001] d.... 18165.900168: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+        modetest-652181  [001] d.... 18165.901175: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x4 addr=0x19
+        modetest-652181  [001] d.... 18165.902181: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8039 addr=0x9
+        modetest-652181  [001] d.... 18165.903186: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x22b addr=0xe
+        modetest-652181  [001] d.... 18165.904191: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+ irq/301-6000000-82      [000] d.... 18173.988517: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x40 addr=0x6
+ irq/301-6000000-82      [000] d.... 18173.989533: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+ irq/301-6000000-82      [000] d.... 18173.990539: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x19 addr=0x10
+ irq/301-6000000-82      [000] d.... 18173.991544: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+ irq/301-6000000-82      [000] d.... 18173.992550: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+ irq/301-6000000-82      [000] d.... 18173.993556: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x4 addr=0x19
+ irq/301-6000000-82      [000] d.... 18173.994561: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8039 addr=0x9
+ irq/301-6000000-82      [000] d.... 18173.995566: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x22b addr=0xe
+ irq/301-6000000-82      [000] d.... 18173.996572: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+ irq/301-6000000-82      [000] d.... 18199.501626: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x40 addr=0x6
+ irq/301-6000000-82      [000] d.... 18199.502642: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+ irq/301-6000000-82      [000] d.... 18199.503648: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x19 addr=0x10
+ irq/301-6000000-82      [000] d.... 18199.504654: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+ irq/301-6000000-82      [000] d.... 18199.505662: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+ irq/301-6000000-82      [000] d.... 18199.506668: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x4 addr=0x19
+ irq/301-6000000-82      [000] d.... 18199.507673: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8039 addr=0x9
+ irq/301-6000000-82      [000] d.... 18199.508680: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x22b addr=0xe
+ irq/301-6000000-82      [000] d.... 18199.509686: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5

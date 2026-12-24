@@ -1,0 +1,32 @@
+# Trace kprobe phyw — passe 60 Hz modetest -M sun4i-drm -s 68@66:3840x2160-60 -d
+# 1wx1zzag… (0008 compilé), 3 passes identiques, data=0x1a40 addr=0x6
+# Relecture PHY après trace : 0x06=0x1a40, 0x09=0x8029, 0x0e=0x008a, 0x17=0x0006, 0x19=0x0000
+# dmesg PHY PLL failed to lock cumulés sur la session = 7 ; STAT0=0xF3 en fin de trace
+
+        modetest-652515  [003] d.... 25239.441858: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x1a40 addr=0x6
+        modetest-652515  [003] d.... 25239.442896: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+        modetest-652515  [003] d.... 25239.443903: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x10 addr=0x10
+        modetest-652515  [003] d.... 25239.444910: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+        modetest-652515  [003] d.... 25239.445915: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+        modetest-652515  [003] d.... 25239.446921: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x19
+        modetest-652515  [003] d.... 25239.447926: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8029 addr=0x9
+        modetest-652515  [003] d.... 25239.448933: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8a addr=0xe
+        modetest-652515  [003] d.... 25239.449938: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+        modetest-652515  [000] d.... 25303.999214: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x1a40 addr=0x6
+        modetest-652515  [000] d.... 25304.000231: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+        modetest-652515  [000] d.... 25304.001238: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x10 addr=0x10
+        modetest-652515  [000] d.... 25304.002243: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+        modetest-652515  [000] d.... 25304.003251: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+        modetest-652515  [000] d.... 25304.004258: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x19
+        modetest-652515  [000] d.... 25304.005263: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8029 addr=0x9
+        modetest-652515  [000] d.... 25304.006268: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8a addr=0xe
+        modetest-652515  [000] d.... 25304.007275: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
+        modetest-652515  [000] d.... 25304.115196: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x1a40 addr=0x6
+        modetest-652515  [000] d.... 25304.116202: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x3 addr=0x15
+        modetest-652515  [000] d.... 25304.117208: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x10 addr=0x10
+        modetest-652515  [000] d.... 25304.118213: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x13
+        modetest-652515  [000] d.... 25304.119219: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x6 addr=0x17
+        modetest-652515  [000] d.... 25304.120224: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x0 addr=0x19
+        modetest-652515  [000] d.... 25304.121229: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8029 addr=0x9
+        modetest-652515  [000] d.... 25304.122234: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8a addr=0xe
+        modetest-652515  [000] d.... 25304.123240: phyw: (dw_hdmi_phy_i2c_write+0x0/0x108) data=0x8000 addr=0x5
