@@ -68,4 +68,17 @@ noyau compilé est effectivement booté. `86cab9d` peut maintenant être évalu�
 sur la fiabilité du verrouillage avec `mesure-4k60.sh essai` (5 boots par
 génération en alternant).
 
+## Test visuel Kodi 4K60 avec `0x1a7c` (2026-12-25, `visuel-kodi-4k60-0x1a7c.txt`)
+
+Protocole Claude : contrôles avant/après lecture (`0x06`, `STAT0`, `dmesg`),
+verdict visuel, puis SCDC deux fois si strié avec `STAT0` bit 0 = 1.
+`LINUX`/`init` cohérents, `@60`, `0x06=0x1a7c`, `STAT0=0xf3`, 6
+`PHY PLL failed to lock` avant et après (0 nouveau), 0 faute IOMMU.
+Clip `2160p-hevc10-50fps.mp4` + OSD/volume → verdict **« Strié comme avant »**.
+SCDC pendant la lecture : `status0=0x03` (`CLOCK_DETECT | CH0_LOCK`, CH1/CH2
+non lockés), erreurs 15 bits ch0=0, ch1=23→138→21, ch2=19→26→90 (canaux
+valides). **Conclusion : `0008` atteint bien le PHY mais ne corrige pas les
+stries ; corriger le MPLL seul ne suffit pas.** Aucune promotion ; le 4K@30
+livré reste intact.
+
 État : `.28` sur `1wx1zzag…` `@60`, Kodi arrêté, kprobe retirée, `STAT0=0xF3` ; 7 `PHY PLL failed to lock` cumulés pendant les changements de mode de la session.

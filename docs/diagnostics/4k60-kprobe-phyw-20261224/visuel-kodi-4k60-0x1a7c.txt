@@ -1,0 +1,29 @@
+# Test visuel Kodi 4K60 sur le VRAI noyau 9sw2rjj6… (0008 actif)
+# Date : 2026-12-25 01:52–01:56 (horloge carte), .28
+
+## Contrôles avant lecture (condition Claude)
+LINUX = ../nixos/9sw2rjj6…-Image ; APPEND init= /nix/store/1wx1zzag…/init
+(génération cohérente), video=HDMI-A-1:3840x2160@60, kprobe désarmées.
+CONF0=0x2e STAT0=0xf3 ; 0x06 = 0x1a7c (raw=0x7c1a) ; 0x09=0x8029 ; 0x0e=0x008a
+dmesg « PHY PLL failed to lock » = 6 (stable)
+Kodi démarré : GUI format 3840x2160 @ 60.000000 Hz ; 0x06=0x1a7c, STAT0=0xf3, fails=6
+Renderer : CRendererDRMPRIME::Create format=0x30315559 modifier=0x800000000000061 size=3840x2160 linear10=false (AFBC YU10)
+
+## Lecture 2160p-hevc10-50fps.mp4 en boucle + volume + ShowOSD
+Pendant lecture + OSD : CONF0=0x2e STAT0=0xf3 ; 0x06=0x1a7c ; fails=6 (0 nouveau)
+SCDC1 status0=0x03 err=0x00 0x80 0x17 0x80 0x13 0x80 0x55
+SCDC2 status0=0x03 err=0x00 0x80 0x8a 0x80 0x1a 0x80 0x5e
+Après lecture (en cours) : CONF0=0x2e STAT0=0xf3 ; 0x06=0x1a7c ; fails=6
+SCDC3 status0=0x03 err=0x00 0x80 0x15 0x80 0x18 0x80 0x5a
+timeouts=1 ; faults IOMMU=0
+
+Décodage SCDC (SCDC_CHANNEL_VALID = bit7 de l'octet haut) :
+status0=0x03 = CLOCK_DETECT | CH0_LOCK (CH1/CH2 non lockés)
+erreurs 15 bits : ch0=0, ch1=23→138→21, ch2=19→26→90 (canaux valides)
+
+## Verdict visuel utilisateur
+« Strié comme avant » — avec 0x1a7c effectivement écrit et relu.
+=> 0008 / 86cab9d ne corrige pas les stries ; corriger le MPLL seul ne suffit pas.
+Les stries s'accompagnent d'erreurs TMDS sur CH1/CH2 et de l'absence de
+CH1_LOCK/CH2_LOCK (status0=0x03), sans nouvelle faute de verrouillage PLL.
+Aucune promotion ; le 4K@30 livré reste intact.
