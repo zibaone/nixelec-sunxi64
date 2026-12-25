@@ -1,9 +1,22 @@
 { inputs, self, ... }:
 
+let
+  # Branche spike 26.11 : injecte le module de compatibilité dans toutes les
+  # configurations sans modifier les épingles ni main.
+  mkSystem =
+    args:
+    inputs.nixpkgs.lib.nixosSystem (
+      args
+      // {
+        modules = [ ../modules/system/2611-compat.nix ] ++ args.modules;
+      }
+    );
+in
+
 {
   # Référence de la carte : noyau nixbian, DTB, U-Boot, image SD. Aucun
   # lecteur — la couche kiosque vit dans `nixelec-kiosk`.
-  flake.nixosConfigurations.orangepizero3 = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations.orangepizero3 = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -14,7 +27,7 @@
 
   # Même carte avec le pilote UWE5622 : le CI construit et pousse la closure du
   # pilote et du firmware. Pas de SSID/PSK, donc wpa_supplicant ne démarre pas.
-  flake.nixosConfigurations.orangepizero3-cache = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations.orangepizero3-cache = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -26,7 +39,7 @@
 
   # Transpeed 8K618-T (box H618) : même socle, board fournie par nixbian
   # (`local_boards`) faute d'entrée Armbian. Référence pour le bring-up SD.
-  flake.nixosConfigurations.transpeed-8k618-t = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations.transpeed-8k618-t = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.transpeed-8k618-t
@@ -42,7 +55,7 @@
   # Banc 7.3 (gate G0) : même carte que `orangepizero3`, noyau `spike` —
   # série Armbian 7.3 seule, sans les patches vendor 7.0. Image SD jetable,
   # jamais déployée.
-  flake.nixosConfigurations."orangepizero3-73" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."orangepizero3-73" = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -73,7 +86,7 @@
   # Banc avec le noyau `media` (celui que visera le kiosque 4K) : même base que
   # `orangepizero3-73`, seul le noyau change. Sert à mesurer les plans VI et
   # l'AFBC sans toucher au banc de référence, qui garde le noyau spike.
-  flake.nixosConfigurations."orangepizero3-media" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."orangepizero3-media" = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -109,7 +122,7 @@
   # Variante experimentale : meme banc, noyau avec decompresseur AFBC et Kodi
   # qui demande des buffers AFBC au decodeur. Sert uniquement a valider le
   # bloc FBD des canaux VI ; ne pas deployer (backlog #70).
-  flake.nixosConfigurations."orangepizero3-media-afbc" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."orangepizero3-media-afbc" = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -148,7 +161,7 @@
   # noyau spike (7.3.6 + serie Armbian seule, sans les 28 patches media ni le
   # patch VI). Sert a decider si le blocage KMS (`drm_crtc_commit_wait`) vient
   # de nos ajouts ou de 7.3 lui-meme.
-  flake.nixosConfigurations."orangepizero3-73-bench" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."orangepizero3-73-bench" = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.orangepizero3
@@ -177,7 +190,7 @@
   # Armbian `sunxi-7.3` (`sun50i-h618-transpeed-8k618-t.dts`), donc aucune
   # patch board à porter — contrairement au H96, dont le DTS est un patch
   # nixelec `sunxi-7.0-h96-max` absent du profil spike.
-  flake.nixosConfigurations."transpeed-73" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."transpeed-73" = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.transpeed-8k618-t
@@ -228,7 +241,7 @@
   # Limite assumée : le profil spike ne porte pas les patches Ethernet vendor
   # (AC300/EMAC1), donc cette image boote sans réseau — elle prouve le DTS sur
   # 7.3, elle ne rend pas la box pilotable à distance.
-  flake.nixosConfigurations."h96-max-618-73" = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations."h96-max-618-73" = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.h96-max-h618
@@ -288,7 +301,7 @@
 
   # H96 Max H618 (box eMMC-only). Même socle, board nixbian locale ; le DTS
   # vient du patch nixbian `kernel/sunxi-7.0-h96-max` (aucun DTS amont).
-  flake.nixosConfigurations.h96-max-h618 = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations.h96-max-h618 = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.h96-max-h618
@@ -307,7 +320,7 @@
   # label système devient la date+rev au lieu de `sd-card-…` — il ne ment plus
   # sur ce qui tourne. Le DTB, lui, reste fourni par `hardware.deviceTree`
   # (nixbian), donc `FDT` apparaît toujours dans l'extlinux généré.
-  flake.nixosConfigurations.transpeed-8k618-t-emmc = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations.transpeed-8k618-t-emmc = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.transpeed-8k618-t
@@ -330,7 +343,7 @@
     ];
   };
 
-  flake.nixosConfigurations.h96-max-h618-emmc = inputs.nixpkgs.lib.nixosSystem {
+  flake.nixosConfigurations.h96-max-h618-emmc = mkSystem {
     system = "aarch64-linux";
     modules = [
       self.nixosModules.h96-max-h618

@@ -40,10 +40,36 @@ let
       ...
     }:
     let
+      # Compatibilité NixOS 26.11 (branche spike uniquement) : `linux-kernel`
+      # a été retiré de `stdenv.hostPlatform`, mais `metadata/nix/library.nix`
+      # de nixbian (pin inchangé) le lit encore. On ne rétablit `target` que
+      # pour cet appel, avec le même calcul que 26.11, sans toucher aux pins.
+      kernelPkgs =
+        if pkgs.stdenv.hostPlatform ? linux-kernel then
+          pkgs
+        else
+          pkgs
+          // {
+            stdenv = pkgs.stdenv // {
+              hostPlatform = pkgs.stdenv.hostPlatform // {
+                linux-kernel.target =
+                  if pkgs.stdenv.hostPlatform.isx86 then
+                    "bzImage"
+                  else if pkgs.stdenv.hostPlatform.isAarch32 then
+                    "zImage"
+                  else if pkgs.stdenv.hostPlatform.isAarch64 || pkgs.stdenv.hostPlatform.isRiscV then
+                    "Image"
+                  else if pkgs.stdenv.hostPlatform.isLoongArch64 then
+                    "vmlinuz.efi"
+                  else
+                    "vmlinux";
+              };
+            };
+          };
       lib = pkgs.lib;
       spike = profile == "spike";
       media = profile == "media";
-      helpers = import (inputs.nixbian.outPath + "/metadata/nix/library.nix") { inherit pkgs; };
+      helpers = import (inputs.nixbian.outPath + "/metadata/nix/library.nix") { pkgs = kernelPkgs; };
       platforms = import (inputs.nixbian.outPath + "/metadata/nix/families/sunxi64/platforms.nix");
       base = platforms."sunxi64-edge";
       system = pkgs.stdenv.hostPlatform.system;
