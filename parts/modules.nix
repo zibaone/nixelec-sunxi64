@@ -305,7 +305,17 @@ let
         )
       );
 
-      kernel = helpers.buildKernel {
+      wantedDtbs =
+        if spike then
+          [ "allwinner/sun50i-h618-orangepi-zero3.dtb" ] ++ boardDtbs
+        else
+          [
+            "allwinner/sun50i-h618-orangepi-zero3.dtb"
+            "allwinner/sun50i-h618-transpeed-8k618-t.dtb"
+            "allwinner/sun50i-h618-h96-max.dtb"
+          ];
+
+      kernelBase = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
         extraPatches =
@@ -318,17 +328,31 @@ let
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
         # vendor laissés de côté : ils sont demandés explicitement par la
         # cible (boardDtbs), sinon l'image est construite sans DTB.
-        dtb_list =
-          if spike then
-            [ "allwinner/sun50i-h618-orangepi-zero3.dtb" ] ++ boardDtbs
-          else
-            [
-              "allwinner/sun50i-h618-orangepi-zero3.dtb"
-              "allwinner/sun50i-h618-transpeed-8k618-t.dtb"
-              "allwinner/sun50i-h618-h96-max.dtb"
-            ];
+        dtb_list = wantedDtbs;
         configMode = "armbian";
       };
+
+      # Compatibilité NixOS 26.11 (branche spike uniquement) : `build.nix`
+      # lance `make clean` (qui efface `arch/arm64/boot/dts/*.dtb`) avant la
+      # queue de `postInstall` où nixbian (pin inchangé) les installe encore.
+      # On copie les DTB au début de `postInstall`, avant `make clean`, et on
+      # retire les lignes `install -D` obsolètes de la queue nixbian.
+      kernel = kernelBase.overrideAttrs (
+        final: prev:
+        let
+          arch = pkgs.stdenv.hostPlatform.linuxArch;
+          dtbOld = map (
+            d: ''install -D -m 0444 "$buildRoot/arch/${arch}/boot/dts/${d}" "$out/dtbs/${d}"''
+          ) wantedDtbs;
+          dtbEarly = lib.concatMapStrings (d: ''
+            install -D -m 0444 "$buildRoot/arch/${arch}/boot/dts/${d}" "$out/dtbs/${d}"
+          '') wantedDtbs;
+        in
+        {
+          postInstall =
+            dtbEarly + builtins.replaceStrings dtbOld (lib.map (_: "") wantedDtbs) (prev.postInstall or "");
+        }
+      );
     in
     kernel
     // {
