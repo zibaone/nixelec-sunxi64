@@ -1,0 +1,186 @@
+name: ci-2611-prewarm
+
+# Préchauffage CI aarch64 pour NixOS 26.11 sur une famille à faible risque
+# (H618 : orangepizero3-cache, kernel + modules + pilotes + U-Boot netboot),
+# plus la fermeture Kodi/FFmpeg v4l2-request si demandée.
+#
+# Aucune épingle n'est modifiée : nixpkgs 26.11 est appliqué uniquement par
+# `--override-input nixpkgs` au moment de l'éval/build, et la compat nixbian
+# 26.11 est un shim public reconstruit à chaque run dans $RUNNER_TEMP.
+# Les pins Cachix de `ci.yml` ne sont pas touchés.
+
+on:
+  workflow_dispatch:
+    inputs:
+      nixpkgs-rev:
+        description: "Révision nixpkgs 26.11 à surcharger (aucun pin modifié)"
+        type: string
+        default: "c8885d2a398f53541d10ffc942829889bb43c941"
+      nixbian-rev:
+        description: "Révision nixbian publique servant de base au shim 26.11"
+        type: string
+        default: "1f3dcbd15e3c5dc588720f84393fd1d2c9dd2d68"
+      build-kodi:
+        description: "Construire et pousser aussi Kodi/FFmpeg v4l2-request"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-2611-prewarm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prewarm-h618:
+    name: Préchauffage H618 (aarch64 natif)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      NIXPKGS_REV: ${{ inputs.nixpkgs-rev }}
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/nixbian-2611-compat
+        with:
+          nixbian-rev: ${{ inputs.nixbian-rev }}
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+            experimental-features = nix-command flakes
+            max-jobs = 4
+            cores = 0
+            extra-substituters = https://cache.nixos.org https://nixelec.cachix.org https://havenos.cachix.org
+            extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nixelec.cachix.org-1:W/JkOyH/43VZOFThQ8PFV3qqB+Uc5x+kwUramtaSMD4= havenos.cachix.org-1:L2SPVHWeT11OzM2lhqGj4Z/JG5a/zfajj0OxR4HlYr4=
+
+      - uses: cachix/cachix-action@v17
+        if: env.CACHIX_AUTH_TOKEN != ''
+        with:
+          name: ${{ env.CACHE }}
+          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Evaluer les toplevels H618 sous nixpkgs 26.11
+        run: |
+          set -euo pipefail
+          override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}" --override-input nixbian "path:${NIXBIAN_COMPAT}")
+          {
+            echo "## Eval 26.11 (${NIXPKGS_REV})"
+            echo "| configuration | drvPath |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for cfg in orangepizero3-cache h96-max-h618 h96-max-h618-emmc transpeed-8k618-t; do
+            drv=$(nix eval --raw "${override[@]}" ".#nixosConfigurations.$cfg.config.system.build.toplevel.drvPath")
+            echo "eval $cfg -> $drv"
+            echo "| $cfg | \`$drv\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Build famille H618 (orangepizero3-cache) — chronométré
+        id: build_h618
+        run: |
+          set -euo pipefail
+          override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}" --override-input nixbian "path:${NIXBIAN_COMPAT}")
+          s=$(date +%s)
+          nix build "${override[@]}" -L --print-out-paths \
+            .#nixosConfigurations.orangepizero3-cache.config.system.build.toplevel \
+            .#nixosConfigurations.orangepizero3-cache.config.boot.kernelPackages.kernel.modules \
+            .#nixosConfigurations.orangepizero3-cache.config.boot.kernelPackages.kernel.dev \
+            .#packages.aarch64-linux.uwe5622 \
+            .#packages.aarch64-linux.sunxi-gmac \
+            .#packages.aarch64-linux.uboot-sunxi64-netboot > "$RUNNER_TEMP/h618.paths"
+          d=$(( $(date +%s) - s ))
+          echo "duration_s=$d" >> "$GITHUB_OUTPUT"
+          echo "| H618 (kernel + toplevel + pilotes + uboot netboot) | ${d}s |" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/h618.paths"
+
+      - name: Push H618 vers Cachix et vérifier les narinfos
+        if: env.CACHIX_AUTH_TOKEN != ''
+        run: |
+          set -euo pipefail
+          mapfile -t paths < "$RUNNER_TEMP/h618.paths"
+          cachix push "$CACHE" "${paths[@]}"
+          {
+            echo "## Push Cachix ($CACHE)"
+            echo "| narinfo | chemin |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for p in "${paths[@]}"; do
+            h=$(basename "$p" | cut -c1-32)
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
+            echo "$code  $(basename "$p")"
+            echo "| $code | \`$(basename "$p")\` |" >> "$GITHUB_STEP_SUMMARY"
+            test "$code" = "200"
+          done
+
+  prewarm-kodi:
+    name: Préchauffage Kodi/FFmpeg v4l2-request (aarch64 natif)
+    if: inputs.build-kodi
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      NIXPKGS_REV: ${{ inputs.nixpkgs-rev }}
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/nixbian-2611-compat
+        with:
+          nixbian-rev: ${{ inputs.nixbian-rev }}
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+            experimental-features = nix-command flakes
+            max-jobs = 4
+            cores = 0
+            extra-substituters = https://cache.nixos.org https://nixelec.cachix.org https://havenos.cachix.org
+            extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nixelec.cachix.org-1:W/JkOyH/43VZOFThQ8PFV3qqB+Uc5x+kwUramtaSMD4= havenos.cachix.org-1:L2SPVHWeT11OzM2lhqGj4Z/JG5a/zfajj0OxR4HlYr4=
+
+      - uses: cachix/cachix-action@v17
+        if: env.CACHIX_AUTH_TOKEN != ''
+        with:
+          name: ${{ env.CACHE }}
+          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Evaluer Kodi/FFmpeg sous nixpkgs 26.11
+        run: |
+          set -euo pipefail
+          override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}" --override-input nixbian "path:${NIXBIAN_COMPAT}")
+          drv=$(nix eval --raw "${override[@]}" .#packages.aarch64-linux.kodi-kiosk-2611.drvPath)
+          echo "kodi-kiosk-2611 -> $drv"
+          echo "| kodi-kiosk-2611 | \`$drv\` |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build Kodi/FFmpeg — chronométré
+        id: build_kodi
+        run: |
+          set -euo pipefail
+          override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}" --override-input nixbian "path:${NIXBIAN_COMPAT}")
+          s=$(date +%s)
+          nix build "${override[@]}" -L --print-out-paths \
+            .#packages.aarch64-linux.kodi-kiosk-2611 > "$RUNNER_TEMP/kodi.paths"
+          d=$(( $(date +%s) - s ))
+          echo "duration_s=$d" >> "$GITHUB_OUTPUT"
+          echo "| Kodi/FFmpeg v4l2-request | ${d}s |" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/kodi.paths"
+
+      - name: Push Kodi/FFmpeg vers Cachix et vérifier les narinfos
+        if: env.CACHIX_AUTH_TOKEN != ''
+        run: |
+          set -euo pipefail
+          mapfile -t paths < "$RUNNER_TEMP/kodi.paths"
+          cachix push "$CACHE" "${paths[@]}"
+          for p in "${paths[@]}"; do
+            h=$(basename "$p" | cut -c1-32)
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
+            echo "$code  $(basename "$p")"
+            echo "| $code | \`$(basename "$p")\` |" >> "$GITHUB_STEP_SUMMARY"
+            test "$code" = "200"
+          done

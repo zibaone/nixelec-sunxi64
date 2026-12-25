@@ -1,0 +1,23 @@
+name: shim nixbian 26.11
+description: Clone le nixbian public épinglé et applique les deux correctifs de compatibilité 26.11 dans $RUNNER_TEMP
+inputs:
+  nixbian-rev:
+    description: Révision publique de nixbian
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Construire le shim public nixbian 26.11
+      shell: bash
+      run: |
+        set -euo pipefail
+        D="$RUNNER_TEMP/nixbian-2611-compat"
+        mkdir -p "$D"
+        cd "$D"
+        git init -q
+        git remote add origin https://github.com/zibaone/nixbian.git
+        git fetch -q --depth 1 origin "${{ inputs.nixbian-rev }}"
+        git checkout -q FETCH_HEAD
+        rm -rf .git
+        python3 "${{ github.workspace }}/ci/2611-compat.py" "$D"
+        echo "NIXBIAN_COMPAT=$D" >> "$GITHUB_ENV"

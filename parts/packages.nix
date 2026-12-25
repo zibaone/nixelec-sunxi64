@@ -128,6 +128,10 @@ in
 
       packages.uwe5622-firmware = pkgs.callPackage ../packages/uwe5622-firmware { };
       packages.aic8800-firmware = pkgs.callPackage ../packages/aic8800-firmware { };
+      # Alias de préchauffage (branche spike uniquement) : permet à la CI de
+      # mesurer la reconstruction Kodi/FFmpeg sous le nixpkgs 26.11 surchargé
+      # sans toucher aux épingles de la branche main.
+      packages.kodi-kiosk-2611 = inputs.v4l2request.packages.${pkgs.stdenv.hostPlatform.system}.kodi-kiosk;
       packages.bench = pkgs.callPackage ../packages/bench { };
       packages.fd6xx = inputs.nixelec-common.packages.${pkgs.stdenv.hostPlatform.system}.fd6xx;
 
