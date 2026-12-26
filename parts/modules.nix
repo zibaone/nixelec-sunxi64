@@ -460,7 +460,15 @@ in
     profile = "media";
     afbc = true;
     extraConfig = ''
-      CONFIG_WLAN=m
+      # Linux 7.3.6 (`drivers/net/wireless/Kconfig:6`) déclare `menuconfig WLAN`
+      # en `bool` (et non tristate) : `CONFIG_WLAN=m` est invalide. `make
+      # oldconfig` rejette la valeur, repart en `Restart config...` puis
+      # retombe sur le défaut `y` en proposant les symboles `(NEW)` en
+      # interactif (stdin EOF côté builder 26.11, CI 51937482277 :
+      # `.config:2906:warning: symbol value 'm' invalid for WLAN`).
+      # `CONFIG_WLAN=y` est la seule valeur valide pour ouvrir le sous-arbre
+      # Wireless LAN sans redémarrage de Kconfig ; le module AIC8800 reste `m`.
+      CONFIG_WLAN=y
       CONFIG_AIC_SDIO_WLAN_SUPPORT=y
       CONFIG_AIC8800_WLAN_SUPPORT=m
       # Le sous-module Bluetooth n'est pas utilisé sur cette box et casse le
