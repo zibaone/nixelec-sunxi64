@@ -26,6 +26,10 @@ on:
         description: "Noyau du kiosque 4K (profil media : 7.3.6 + série média) — construction et push cache, sans image"
         type: boolean
         default: false
+      targeted-modules:
+        description: "CI ciblée 26.11 : 1 noyau + uwe5622 + sunxi-gmac + modulesClosure (avant toplevels)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -350,6 +354,71 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t paths < /tmp/kernel-media.paths
+          cachix push "$CACHE" "${paths[@]}"
+          for p in "${paths[@]}"; do
+            h=$(basename "$p" | cut -c1-32)
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/$h.narinfo")
+            echo "$code  $(basename "$p")"
+          done
+
+  targeted-modules:
+    name: Ciblée 26.11 (aarch64) — noyau + 2 pilotes + modulesClosure
+    if: github.event_name == 'workflow_dispatch' && inputs.targeted-modules
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    env:
+      NIXPKGS_REV: ${{ github.event.inputs.nixpkgs-rev }}
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check cache credentials
+        id: cache
+        run: |
+          if [ -n "${CACHIX_AUTH_TOKEN:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Cachix token is missing; outputs will be built but not pushed."
+          fi
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+            experimental-features = nix-command flakes
+            max-jobs = 4
+            cores = 0
+
+      - uses: cachix/cachix-action@v17
+        if: steps.cache.outputs.enabled == 'true'
+        with:
+          name: ${{ vars.CACHIX_CACHE || 'nixelec' }}
+          authToken: ${{ env.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Build kernel, out-of-tree drivers and modulesClosure
+        run: |
+          set -euo pipefail
+          override=()
+          if [ -n "${NIXPKGS_REV:-}" ]; then
+            override=(--override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_REV}")
+          fi
+          nix build "${override[@]}" -L --print-out-paths \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800 \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800.dev \
+            .#packages.aarch64-linux.uwe5622 \
+            .#packages.aarch64-linux.sunxi-gmac \
+            .#nixosConfigurations.orangepizero3-media-afbc.config.system.build.modulesClosure > /tmp/targeted.paths
+          cat /tmp/targeted.paths
+
+      - name: Push to the cache
+        if: steps.cache.outputs.enabled == 'true'
+        env:
+          CACHE: ${{ vars.CACHIX_CACHE || 'nixelec' }}
+        run: |
+          set -euo pipefail
+          mapfile -t paths < /tmp/targeted.paths
           cachix push "$CACHE" "${paths[@]}"
           for p in "${paths[@]}"; do
             h=$(basename "$p" | cut -c1-32)
