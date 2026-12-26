@@ -315,6 +315,32 @@ let
             "allwinner/sun50i-h618-h96-max.dtb"
           ];
 
+      # Compatibilité NixOS 26.11 (branche spike uniquement) : la série
+      # Armbian 7.3 de nixbian (1f3dcbd) intègre déjà les correctifs Ethernet
+      # 7.0 et plusieurs correctifs audio/DTS de cette couche. Sur la
+      # base 7.3.6, six patches du profil `measured` entrent en collision
+      # (en particulier `0001-net-phy-add-ac300-ephy.patch` face à
+      # `drv-net-phy-ac300-phy-add.patch`, qui crée déjà ac300-phy.c et la
+      # ligne Makefile). Séquence complète simulée avec `patch -p1 --batch`
+      # sur 7.3.6 + 743 patches Armbian : ces 6 patches sont les seuls à
+      # échouer, les 17 autres s'appliquent proprement.
+      # Le filtre n'est actif qu'à partir de 26.11 pour conserver la parité
+      # de drvPath 26.05 (`cd4ea8d5`) sur les trois cartes.
+      isNixos2611 = pkgs.lib.versionAtLeast (pkgs.lib.trivial.release or "0") "26.11";
+      measuredPatches = localPatches ++ vendorPatches;
+      measuredDroppedOn2611 = [
+        "0001-net-phy-add-ac300-ephy.patch"
+        "0003-net-stmmac-sun8i-h616-emac1.patch"
+        "0005-clk-sunxi-ng-emac25m-from-pll-periph0.patch"
+        "vp9-cedrus-7.0.14.patch"
+        "0002-ASoC-sunxi-ahub-verify-the-module-clock.patch"
+        "0001-watchdog-sunxi-stop-on-suspend.patch"
+      ];
+      measuredPatches2611 = builtins.filter (
+        p: !builtins.elem (builtins.baseNameOf p) measuredDroppedOn2611
+      ) measuredPatches;
+      measuredEffectivePatches = if isNixos2611 then measuredPatches2611 else measuredPatches;
+
       kernelBase = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
@@ -324,7 +350,7 @@ let
           else if media then
             mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
           else
-            localPatches ++ vendorPatches;
+            measuredEffectivePatches;
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
         # vendor laissés de côté : ils sont demandés explicitement par la
         # cible (boardDtbs), sinon l'image est construite sans DTB.
@@ -368,7 +394,7 @@ let
           else if media then
             mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
           else
-            localPatches ++ vendorPatches;
+            measuredEffectivePatches;
         linuxFamily = "sunxi64";
         platformKey = "sunxi64-edge";
         branch = base.branch or "linux-7.0.y";

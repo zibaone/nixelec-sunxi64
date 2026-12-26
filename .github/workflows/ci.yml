@@ -140,7 +140,10 @@ jobs:
     # toplevels, qui utilisent le profil `measured` et tombent donc sur les
     # patches Ethernet 7.0 déjà upstream (CI 46512518521). Le noyau média a son
     # propre job.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike73 && !inputs.media-kernel
+    # Même raison pour un dispatch « targeted-modules » : le job ciblé
+    # construit déjà le noyau `measured` via uwe5622/sunxi-gmac ; lancer le
+    # job `cache` en plus rebuild les toplevels complets.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.spike73 && !inputs.media-kernel && !inputs.targeted-modules
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 350
     env:
