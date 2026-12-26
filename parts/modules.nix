@@ -335,6 +335,16 @@ let
         "vp9-cedrus-7.0.14.patch"
         "0002-ASoC-sunxi-ahub-verify-the-module-clock.patch"
         "0001-watchdog-sunxi-stop-on-suspend.patch"
+        # Le cablage kbuild AIC8800 ajoute `source .../aic8800_sdio/Kconfig`
+        # alors que le profil `measured` ne porte PAS le backport Armbian 3401
+        # (ni la serie de gardes 7.3 du profil `media`) : sur la base 7.3.6,
+        # le repertoire n'existe pas et `make oldconfig` tombe en
+        # `can't open file "drivers/net/wireless/aic8800_sdio/Kconfig"`
+        # (CI ciblee 51934223326, via sunxi-gmac -> noyau measured).
+        # Plutot que d'importer toute la serie AIC8800 7.3 dans `measured`,
+        # on retire ce cablage des 26.11 : le WiFi H96/AIC8800 reste porte
+        # par le profil `media`, et 26.05 conserve sa parite de drvPath.
+        "0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
       ];
       measuredPatches2611 = builtins.filter (
         p: !builtins.elem (builtins.baseNameOf p) measuredDroppedOn2611
