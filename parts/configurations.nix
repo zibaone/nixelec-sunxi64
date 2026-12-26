@@ -372,11 +372,16 @@ in
   # Pilote Ethernet vendor de la Transpeed, hors arbre. Construit contre le
   # noyau de la carte (qui porte les patches 0001-0004), donc hors du système :
   # le CI doit le construire et le pousser explicitement pour le cache.
+  # `kernelModuleMakeFlags` vient de `linuxPackagesFor` (nixpkgs 26.11) : il
+  # porte `cmd_sign=kmodigest`, les outils croisés absolus et `INSTALL_MOD_STRIP`.
   flake.packages.aarch64-linux.sunxi-gmac =
-    inputs.nixpkgs.legacyPackages.aarch64-linux.callPackage ../packages/sunxi-gmac
-      {
-        kernel = self.nixosConfigurations.transpeed-8k618-t.config.boot.kernelPackages.kernel;
-      };
+    let
+      kp = self.nixosConfigurations.transpeed-8k618-t.config.boot.kernelPackages;
+    in
+    inputs.nixpkgs.legacyPackages.aarch64-linux.callPackage ../packages/sunxi-gmac {
+      kernel = kp.kernel;
+      kernelModuleMakeFlags = kp.kernelModuleMakeFlags or [ ];
+    };
 
   # SPI fallback bootloader: U-Boot alone, written at SPI offset 0 (not 8 KiB,
   # which is the SD offset). The SPL header is eGON.BT0 and the U-Boot FIT
@@ -392,10 +397,13 @@ in
   # Driver and kernel headers: kernel.dev is a build input, not part of the
   # system closure, so it must be built and pushed explicitly for the cache.
   flake.packages.aarch64-linux.uwe5622 =
-    inputs.nixpkgs.legacyPackages.aarch64-linux.callPackage ../packages/uwe5622
-      {
-        kernel = self.nixosConfigurations.orangepizero3-cache.config.boot.kernelPackages.kernel;
-      };
+    let
+      kp = self.nixosConfigurations.orangepizero3-cache.config.boot.kernelPackages;
+    in
+    inputs.nixpkgs.legacyPackages.aarch64-linux.callPackage ../packages/uwe5622 {
+      kernel = kp.kernel;
+      kernelModuleMakeFlags = kp.kernelModuleMakeFlags or [ ];
+    };
 
   flake.packages.aarch64-linux.kernel-dev =
     self.nixosConfigurations.orangepizero3-cache.config.boot.kernelPackages.kernel.dev;

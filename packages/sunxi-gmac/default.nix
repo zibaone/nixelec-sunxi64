@@ -2,6 +2,7 @@
   lib,
   stdenv,
   kernel,
+  kernelModuleMakeFlags ? [ ],
 }:
 
 # Pilote Ethernet vendor Allwinner `sunxi-gmac`, hors arbre.
@@ -39,6 +40,13 @@ stdenv.mkDerivation {
   pname = "sunxi-gmac-${kernel.version}";
   version = "unstable-2026-11-06";
 
+  __structuredAttrs = true;
+  strictDeps = true;
+  hardeningDisable = [
+    "format"
+    "pic"
+  ];
+
   src = ./src;
 
   # Wake-on-LAN : série appliquée au module, pas au noyau (les chemins sont
@@ -49,13 +57,18 @@ stdenv.mkDerivation {
     ./patches/0002-net-sunxi-gmac-keep-mac-and-phy-alive-and-filter-rx-in-s2idle.patch
   ];
 
+  # NixOS 26.11 : contrat identique à `pkgs.v4l2loopback` — pahole (BTF),
+  # cmd_sign=kmodigest et les flags croisés viennent de `kernel`, et
+  # `modules_install` génère les `.ko.cer` après strip.
+  nativeBuildInputs = kernel.moduleBuildDependencies;
   buildInputs = [ kernel.dev ];
 
   dontConfigure = true;
   enableParallelBuilding = true;
 
-  buildPhase = ''
-    runHook preBuild
+  makeFlags = kernelModuleMakeFlags ++ [
+    "KERNELRELEASE=${kernel.modDirVersion}"
+    "ARCH=${stdenv.hostPlatform.linuxArch}"
     # Pas de -DCONFIG_AW_EPHY=1 : ce define n'active pas le pilote PHY (il
     # n'apparait que dans sunxi-gmac.c, jamais dans sunxi-ephy.c) mais le bloc
     # d'integration ephy du MAC, qui fait chip->ephy_ops->resource_get() avec
@@ -64,18 +77,25 @@ stdenv.mkDerivation {
     # ephy_ops vaut NULL et le probe dererence (Oops sunxi_gmac_probe+0x1c4,
     # eth0 absent). Avec la macro absente, IS_ENABLED() est faux et le chemin
     # n'est pas compile -- c'est l'etat qui fonctionnait avant 7fe4012.
-    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD \
-      KERNELRELEASE=${kernel.modDirVersion} \
-      ARCH=${stdenv.hostPlatform.linuxArch} \
-      KCFLAGS="-DCONFIG_AW_GMAC=1 -DCONFIG_AW_GMAC_MDIO=1 -DCONFIG_AW_EPHY=1" \
-      modules
+    "KCFLAGS=-DCONFIG_AW_GMAC=1 -DCONFIG_AW_GMAC_MDIO=1 -DCONFIG_AW_EPHY=1"
+  ];
+
+  installFlags = [
+    "DEPMOD=true"
+    "INSTALL_MOD_PATH=${placeholder "out"}"
+    "INSTALL_MOD_STRIP=1"
+  ];
+
+  buildPhase = ''
+    runHook preBuild
+    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$(pwd) "''${makeFlags[@]}" modules
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    install -d $out/lib/modules/${kernel.modDirVersion}/extra
-    cp sunxi-gmac.ko sunxi-mdio.ko sunxi-ephy.ko $out/lib/modules/${kernel.modDirVersion}/extra/
+    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$(pwd) modules_install \
+      "''${makeFlags[@]}" "''${installFlags[@]}"
     runHook postInstall
   '';
 

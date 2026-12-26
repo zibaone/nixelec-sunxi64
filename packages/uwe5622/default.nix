@@ -3,7 +3,7 @@
   stdenv,
   fetchFromGitHub,
   kernel,
-  pahole,
+  kernelModuleMakeFlags ? [ ],
 }:
 
 # Out-of-tree WiFi/BT driver for the Unisoc UWE5622 (AW859A) combo found on
@@ -12,9 +12,22 @@
 # Source: armbian/uwe5622, Allwinner branch (CONFIG_AW_WIFI_DEVICE_UWE5622).
 # The tty-sdio Bluetooth module is not built: its Makefile does not include
 # marlin_platform.h in out-of-tree builds, and it is not needed here.
+#
+# NixOS 26.11 : on reprend le contrat de `pkgs.v4l2loopback` (nixpkgs
+# common-flags.nix:28-33, build.nix:156-169) — `kernel.moduleBuildDependencies`
+# fournit pahole (BTF), `kernelModuleMakeFlags` fournit `cmd_sign=kmodigest`
+# et les outils croisés absolus, et `modules_install` produit les `.ko.cer`
+# après stripping que `kmod/aggregator.nix:40-49` ajoute à `modules.cer`.
 stdenv.mkDerivation {
   pname = "uwe5622-${kernel.version}";
   version = "unstable-2026-10-13";
+
+  __structuredAttrs = true;
+  strictDeps = true;
+  hardeningDisable = [
+    "format"
+    "pic"
+  ];
 
   src = fetchFromGitHub {
     owner = "armbian";
@@ -23,34 +36,37 @@ stdenv.mkDerivation {
     sha256 = "1w440plnhdmwg202bknfjdhmr1nmxblhgy5v9837aalg98xzbfwi";
   };
 
-  # Le noyau 7.3.6 active CONFIG_DEBUG_INFO_BTF_MODULES : scripts/gen-btf.sh
-  # appelle pahole pour chaque module, y compris out-of-tree. On reprend le
-  # même pahole que celui du noyau (même nixpkgs) pour éviter un BTF divergent.
-  nativeBuildInputs = [ pahole ];
+  nativeBuildInputs = kernel.moduleBuildDependencies;
   buildInputs = [ kernel.dev ];
 
   dontConfigure = true;
   enableParallelBuilding = true;
 
+  makeFlags = kernelModuleMakeFlags ++ [
+    "KERNELRELEASE=${kernel.modDirVersion}"
+    "ARCH=${stdenv.hostPlatform.linuxArch}"
+    "CONFIG_AW_WIFI_DEVICE_UWE5622=y"
+    "CONFIG_WLAN_UWE5622=m"
+    "UNISOC_FW_PATH_CONFIG=/etc/uwe5622/"
+    "UNISOC_WIFI_CUS_CONFIG=/etc/uwe5622/"
+  ];
+
+  installFlags = [
+    "DEPMOD=true"
+    "INSTALL_MOD_PATH=${placeholder "out"}"
+    "INSTALL_MOD_STRIP=1"
+  ];
+
   buildPhase = ''
     runHook preBuild
-    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD \
-      KERNELRELEASE=${kernel.modDirVersion} \
-      ARCH=${stdenv.hostPlatform.linuxArch} \
-      CONFIG_AW_WIFI_DEVICE_UWE5622=y \
-      CONFIG_WLAN_UWE5622=m \
-      UNISOC_FW_PATH_CONFIG=/etc/uwe5622/ \
-      UNISOC_WIFI_CUS_CONFIG=/etc/uwe5622/ \
-      modules
+    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$(pwd) "''${makeFlags[@]}" modules
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    install -d $out/lib/modules/${kernel.modDirVersion}/extra
-    cp unisocwcn/uwe5622_bsp_sdio.ko \
-       unisocwifi/sprdwl_ng.ko \
-       $out/lib/modules/${kernel.modDirVersion}/extra/
+    make -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$(pwd) modules_install \
+      "''${makeFlags[@]}" "''${installFlags[@]}"
     runHook postInstall
   '';
 
