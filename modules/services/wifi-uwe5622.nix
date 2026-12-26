@@ -8,10 +8,24 @@
 let
   cfg = config.nixelec.wifi;
 
+  # NixOS 26.11 (nixpkgs c8885d2a) : `linuxPackagesFor` porte
+  # `kernelModuleMakeFlags` — dont `cmd_sign=kmodigest$(space)$@` et les outils
+  # croisés absolus (common-flags.nix:28-33, linux-kernels.nix:233-238). Sans
+  # lui, `make modules_install` installe les `.ko` sans produire les `.ko.cer`,
+  # et `kmod/aggregator.nix:40-49` échoue en « cat: ...ko.cer: No such file or
+  # directory » en ajoutant les modules externes à `modules.cer`.
+  # Transmis uniquement sous 26.11 : sous 26.05 la valeur reste `[]` (défaut du
+  # paquet), préservant la parité drvPath de l'épingle cd4ea8d5.
+  isNixos2611 = lib.versionAtLeast (pkgs.lib.trivial.release or "0") "26.11";
+  kernelModuleMakeFlags = lib.optionals isNixos2611 (
+    config.boot.kernelPackages.kernelModuleMakeFlags or [ ]
+  );
+
   firmware = pkgs.callPackage ../../packages/uwe5622-firmware { };
 
   driver = pkgs.callPackage ../../packages/uwe5622 {
     kernel = config.boot.kernelPackages.kernel;
+    inherit kernelModuleMakeFlags;
   };
 in
 {
