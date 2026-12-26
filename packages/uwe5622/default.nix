@@ -3,6 +3,7 @@
   stdenv,
   fetchFromGitHub,
   kernel,
+  pahole,
 }:
 
 # Out-of-tree WiFi/BT driver for the Unisoc UWE5622 (AW859A) combo found on
@@ -22,7 +23,10 @@ stdenv.mkDerivation {
     sha256 = "1w440plnhdmwg202bknfjdhmr1nmxblhgy5v9837aalg98xzbfwi";
   };
 
-  nativeBuildInputs = [ ];
+  # Le noyau 7.3.6 active CONFIG_DEBUG_INFO_BTF_MODULES : scripts/gen-btf.sh
+  # appelle pahole pour chaque module, y compris out-of-tree. On reprend le
+  # même pahole que celui du noyau (même nixpkgs) pour éviter un BTF divergent.
+  nativeBuildInputs = [ pahole ];
   buildInputs = [ kernel.dev ];
 
   dontConfigure = true;
