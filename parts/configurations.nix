@@ -8,6 +8,9 @@ let
     inputs.nixpkgs.lib.nixosSystem (
       args
       // {
+        # `nixbian` est consommé par 2611-compat.nix (contrat modules.cer)
+        # sans toucher à l'épingle ni aux specialArgs des consommateurs.
+        specialArgs = { inherit (inputs) nixbian; };
         modules = [ ../modules/system/2611-compat.nix ] ++ args.modules;
       }
     );
