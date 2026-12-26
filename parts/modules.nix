@@ -92,6 +92,9 @@ let
       };
 
       patchDir = ../patches/kernel;
+      # Patches adaptes a 7.3.6, hors de `patches/kernel` pour ne pas changer
+      # le store path du repertoire de patches sous 26.05 (parite drvPath).
+      patch2611Dir = ../patches/26.11;
 
       # Série média H616/H618 adoptée de la PR armbian/build#11321
       # (SomeComputerGuy/build, branche pr2/feat/sunxi-h616-vdec-spec,
@@ -315,52 +318,84 @@ let
             "allwinner/sun50i-h618-h96-max.dtb"
           ];
 
-      # Compatibilité NixOS 26.11 (branche spike uniquement) : la série
-      # Armbian 7.3 de nixbian (1f3dcbd) intègre déjà les correctifs Ethernet
-      # 7.0 et plusieurs correctifs audio/DTS de cette couche. Sur la
-      # base 7.3.6, six patches du profil `measured` entrent en collision
-      # (en particulier `0001-net-phy-add-ac300-ephy.patch` face à
-      # `drv-net-phy-ac300-phy-add.patch`, qui crée déjà ac300-phy.c et la
-      # ligne Makefile). Séquence complète simulée avec `patch -p1 --batch`
-      # sur 7.3.6 + 743 patches Armbian : ces 6 patches sont les seuls à
-      # échouer, les 17 autres s'appliquent proprement.
-      # Le filtre n'est actif qu'à partir de 26.11 pour conserver la parité
-      # de drvPath 26.05 (`cd4ea8d5`) sur les trois cartes.
+      # Compatibilité NixOS 26.11 (7.3.6 + série Armbian 743) : tronc commun
+      # des patches locaux, partagé par `measured` et `media` (media n'ajoute
+      # que la série 4K/AFBC, measured que le VP9 matériel 7.3).
+      #
+      # `sun50i-h616-gpu-opp-dtsi.patch` fournit l'include
+      # `sun50i-h616-gpu-opp.dtsi` ajouté par
+      # `arm64-dts-sun50i-h616-orangepi-zero-add-gpu-opp.patch` (série 743) :
+      # sans lui `make dtbs` échoue en « fatal error: sun50i-h616-gpu-opp.dtsi
+      # No such file or directory » (CI 51937482277, noyau measured npcqx9rp).
+      # Il était jusque-là porté par `spikePatches` (spike/media) et manquait
+      # au profil measured.
+      #
+      # Les quatre patches adaptés dans `patches/26.11/` conservent les originaux
+      # 7.0 intacts pour la parité 26.05 : EMAC1 réduit aux 2 apports absents
+      # de 7.3.6 (syscon 0x34 + compatible `allwinner,sun50i-h616-emac1`,
+      # le reset après init PHY étant déjà dans la série Armbian), VP9 cedrus,
+      # watchdog sunxi stop-on-suspend et horloge AHUB rate*1024.
+      # `0001-net-phy-add-ac300-ephy.patch` et
+      # `0005-clk-sunxi-ng-emac25m-from-pll-periph0.patch` sont jetés sous
+      # 26.11 : leurs équivalents Armbian (`drv-net-phy-ac300-phy-add.patch`,
+      # `clk-sunxi-ng-h616-fix-the-emac-25m-clock-parent-and-divider.patch`)
+      # sont déjà dans la série 743. `sunxi-7.0-hdmi-audio/0001` est jeté pour
+      # la même raison (`#sound-dai-cells` déjà posé, doublon refusé par dtc).
       isNixos2611 = pkgs.lib.versionAtLeast (pkgs.lib.trivial.release or "0") "26.11";
-      measuredPatches = localPatches ++ vendorPatches;
-      measuredDroppedOn2611 = [
-        "0001-net-phy-add-ac300-ephy.patch"
-        "0003-net-stmmac-sun8i-h616-emac1.patch"
-        "0005-clk-sunxi-ng-emac25m-from-pll-periph0.patch"
-        "vp9-cedrus-7.0.14.patch"
-        "0002-ASoC-sunxi-ahub-verify-the-module-clock.patch"
-        "0001-watchdog-sunxi-stop-on-suspend.patch"
-        # Le cablage kbuild AIC8800 ajoute `source .../aic8800_sdio/Kconfig`
-        # alors que le profil `measured` ne porte PAS le backport Armbian 3401
-        # (ni la serie de gardes 7.3 du profil `media`) : sur la base 7.3.6,
-        # le repertoire n'existe pas et `make oldconfig` tombe en
-        # `can't open file "drivers/net/wireless/aic8800_sdio/Kconfig"`
-        # (CI ciblee 51934223326, via sunxi-gmac -> noyau measured).
-        # Plutot que d'importer toute la serie AIC8800 7.3 dans `measured`,
-        # on retire ce cablage des 26.11 : le WiFi H96/AIC8800 reste porte
-        # par le profil `media`, et 26.05 conserve sa parite de drvPath.
-        "0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
-      ];
-      measuredPatches2611 = builtins.filter (
-        p: !builtins.elem (builtins.baseNameOf p) measuredDroppedOn2611
-      ) measuredPatches;
-      measuredEffectivePatches = if isNixos2611 then measuredPatches2611 else measuredPatches;
+      common2611Patches =
+        map (path: "${patchDir}/${path}") [
+          "sun50i-h616-gpu-opp-dtsi.patch"
+          "0002-arm64-dts-h616-emac1-ac300.patch"
+          "0004-arm64-dts-h616-transpeed-sunxi-gmac.patch"
+          "0004-net-phy-xpowers-acx00-backport.patch"
+          "0006-asoc-sun4i-codec-h616-analog-out-defaults.patch"
+          "cedrus-wait-dst-fences.patch"
+          "cec-restore-phys-addr-hpd.patch"
+          "sunxi-7.0-cec/0001-drm-bridge-dw-hdmi-cec-abort-in-flight-tx-before-gating-the-clock.patch"
+          "sunxi-7.0-cec/0002-drm-bridge-dw-hdmi-reprobe-the-connector-when-the-edid-read-fails.patch"
+          "sunxi-7.0-h96-max/0001-arm64-dts-allwinner-add-sun50i-h618-h96-max.patch"
+          "sunxi-7.0-board-audio/0001-arm64-dts-sun50i-h618-h96-max-enable-hdmi-audio.patch"
+          "sunxi-7.0-board-audio/0002-arm64-dts-sun50i-h618-transpeed-enable-hdmi-audio.patch"
+          # Backport AIC8800 absent de la série 7.3 + gardes 7.3 éprouvées dans
+          # `media`, avant le câblage kbuild (voir `aic8800-7.3/README.md`).
+          "aic8800-7.3/3401-net-wireless-backport-aic8800-sdio-v2025_0926_91c9dae5-mm2.patch"
+          "aic8800-btlpm-guard/0001-aic8800-disable-btlpm.patch"
+          "aic8800-btlpm-guard/0002-aic8800-fdrv-string-include.patch"
+          "aic8800-btlpm-guard/0003-aic8800-fdrv-strscpy.patch"
+          "aic8800-btlpm-guard/0004-aic8800-fdrv-cfg80211-73.patch"
+          "aic8800-btlpm-guard/0005-aic8800-fdrv-cfg80211-73-suite.patch"
+          "aic8800-btlpm-guard/0006-aic8800-tdls-ieee80211-73.patch"
+          "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
+          "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
+          "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
+          "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
+          "sunxi-7.0-veille/0005-arm64-dts-sun50i-h618-transpeed-keep-power-in-suspend.patch"
+        ]
+        # Quatre patchs adaptés à 7.3.6, intercalés dans l'ordre mesuré.
+        ++ [
+          "${patch2611Dir}/0003-net-stmmac-sun8i-h616-emac1-7.3.patch"
+          "${patch2611Dir}/0002-ASoC-sunxi-ahub-verify-the-module-clock-7.3.patch"
+          "${patch2611Dir}/0001-watchdog-sunxi-stop-on-suspend-7.3.patch"
+        ];
+      # VP9 matériel : la série média 4K porte déjà son propre VP9 7.3, donc
+      # seul `measured` reprend le portage 7.0.14 adapté à 7.3.6.
+      measuredOnly2611Patches = [ "${patch2611Dir}/vp9-cedrus-7.3.patch" ];
+      mediaOnly2611Patches = mediaPatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ]);
+
+      effectivePatches =
+        if spike then
+          boardPatches ++ spikePatches
+        else if isNixos2611 then
+          common2611Patches ++ (if media then mediaOnly2611Patches else measuredOnly2611Patches)
+        else if media then
+          mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
+        else
+          localPatches ++ vendorPatches;
 
       kernelBase = helpers.buildKernel {
         inherit meta;
         extraConfig = (if spike then "" else vendorExtraConfig) + genericExtraConfig + extraConfig;
-        extraPatches =
-          if spike then
-            boardPatches ++ spikePatches
-          else if media then
-            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
-          else
-            measuredEffectivePatches;
+        extraPatches = effectivePatches;
         # En spike, les DTS Transpeed et H96 ne viennent pas des patches
         # vendor laissés de côté : ils sont demandés explicitement par la
         # cible (boardDtbs), sinon l'image est construite sans DTB.
@@ -398,13 +433,7 @@ let
       # pas portée : la liste est vide, et le garde-fou doit donc être
       # suspendu sur une image de banc.
       passthru = (kernel.passthru or { }) // {
-        patches =
-          if spike then
-            spikePatches
-          else if media then
-            mediaVendorPatches ++ spikePatches ++ viYuvPatches ++ (if afbc then afbcPatches else [ ])
-          else
-            measuredEffectivePatches;
+        patches = effectivePatches;
         linuxFamily = "sunxi64";
         platformKey = "sunxi64-edge";
         branch = base.branch or "linux-7.0.y";
