@@ -5,3 +5,4 @@
 0006-drm-sun4i-gui-trace.patch
 0007-drm-sun4i-ui-vblank.patch
 0008-drm-sun4i-hdmi-phy-bsp-tables.patch
+0009-drm-sun4i-afbc-blk-rows-diag.patch

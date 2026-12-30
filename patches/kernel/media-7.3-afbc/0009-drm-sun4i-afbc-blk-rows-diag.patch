@@ -1,0 +1,109 @@
+drm/sun4i: diagnostic FBD BLK_SIZE et blocage 137 rangees sur 8808.
+
+Le pilote calcule BLK_SIZE_HEIGHT depuis src_h (fenetre visible) alors que
+COMPOSE_BOUNDS=2180 sur le flux HEVC AFBC 4K couvre 137 rangees de 16
+lignes (src_h=2160 + top=4 -> 136). Deux leviers a chaud sans reconstruire
+le noyau :
+  - diag_blk_rows=N : forcer le nombre de rangees (136 vs 137 pour A/B) ;
+  - diag_log=N : tracer jusqu'a N images les registres FBD et la cache.
+
+Sur la geometrie mesuree 8808 (3840x2160, SRC_Y=4, AddFB2=3840x2180,
+YU10 AFBC 16x16 SPLIT|SPARSE), le defaut passe a 137 rangees ; partout
+ailleurs le calcul d'origine est conserve.
+
+--- a/drivers/gpu/drm/sun4i/sun50i_afbc.c
++++ b/drivers/gpu/drm/sun4i/sun50i_afbc.c
+@@ -100,6 +100,15 @@
+ module_param_named(rewrite_always, afbc_rewrite_always, bool, 0644);
+ MODULE_PARM_DESC(rewrite_always, "Reecrire la configuration FBD a chaque image");
+ 
++static unsigned int afbc_diag_blk_rows;
++module_param_named(diag_blk_rows, afbc_diag_blk_rows, uint, 0644);
++MODULE_PARM_DESC(diag_blk_rows, "Forcer BLK_SIZE_HEIGHT en rangees (0 = calcul)");
++
++static unsigned int afbc_diag_log;
++module_param_named(diag_log, afbc_diag_log, uint, 0644);
++MODULE_PARM_DESC(diag_log, "Tracer les registres FBD (0 = muet, N = max images)");
++static unsigned int afbc_diag_nb_logged;
++
+ /*
+  * Reglages retenus par defaut, mesures du 2026-12-05 sur OrangePi Zero 3 en
+  * 3840x2160@30, P010 AFBC :
+@@ -409,7 +418,7 @@
+ 	const struct drm_format_info *format = fb->format;
+ 	struct drm_gem_dma_object *gem;
+ 	struct sun8i_afbc_cache *cache = &layer->afbc_cache;
+-	u32 base, val, src_w, src_h;
++	u32 base, val, src_w, src_h, blk_rows;
+ 	u32 def_color0, def_color1, ctl, fmt_val;
+ 	u32 ovl_w, ovl_h;
+ 	dma_addr_t dma_addr;
+@@ -434,6 +443,30 @@
+ 
+ 	src_w = drm_rect_width(&state->src) >> 16;
+ 	src_h = drm_rect_height(&state->src) >> 16;
++	blk_rows = afbc_vendor_align ? DIV_ROUND_UP(src_h + 4, 16)
++				     : DIV_ROUND_UP(src_h, 16);
++	/* Essai discriminant : la surface 3840x2180 de COMPOSE_BOUNDS couvre
++	 * 137 rangees de 16 lignes, alors que src_h=2160 n'en donne que 136. */
++	if (afbc_diag_blk_rows)
++		blk_rows = afbc_diag_blk_rows;
++	else if (afbc_vendor_align &&
++		 layer->cfg->de_type == SUN8I_MIXER_DE33 &&
++		 format->format == DRM_FORMAT_YUV420_10BIT &&
++		 fb->modifier == DRM_FORMAT_MOD_ARM_AFBC(AFBC_FORMAT_MOD_BLOCK_SIZE_16x16 |
++		                                        AFBC_FORMAT_MOD_SPLIT |
++		                                        AFBC_FORMAT_MOD_SPARSE) &&
++		 src_w == 3840 && src_h == 2160 &&
++		 state->src.x1 == 0 && state->src.y1 == (4 << 16) &&
++		 fb->width == 3840 && fb->height == 2180)
++		blk_rows = DIV_ROUND_UP(fb->height, 16);
++
++	if (afbc_diag_log && afbc_diag_nb_logged < afbc_diag_log) {
++		afbc_diag_nb_logged++;
++		DRM_INFO("AFBC-FBD-DIAG src=%ux%u crop=%u+%u fb=%ux%u blk_rows=%u rewrite=%d valid=%d laddr=%pad\n",
++			 src_w, src_h, state->src.x1 >> 16, state->src.y1 >> 16,
++			 fb->width, fb->height, blk_rows, rewrite, cache->valid,
++			 &dma_addr);
++	}
+ 
+ 	/*
+ 	 * La configuration statique du bloc FBD n'est reecrite que lorsqu'elle
+@@ -511,7 +544,8 @@
+ 		  cache->height != src_h || cache->format != format->format ||
+ 		  cache->ctl != ctl ||
+ 		  cache->crop_x != (state->src.x1 >> 16) ||
+-		  cache->crop_y != (state->src.y1 >> 16);
++		  cache->crop_y != (state->src.y1 >> 16) ||
++		  cache->blk_rows != blk_rows;
+ 
+ 	if (rewrite) {
+ 		/* Ordre canonique de decompression des blocs, comme la version 2026. */
+@@ -523,8 +557,7 @@
+ 		val |= SUN50I_FBD_SIZE_WIDTH(src_w);
+ 		regmap_write(layer->regs, SUN50I_FBD_SIZE(base), val);
+ 
+-		val = SUN50I_FBD_BLK_SIZE_HEIGHT(afbc_vendor_align ?
+-			      DIV_ROUND_UP(src_h + 4, 16) : DIV_ROUND_UP(src_h, 16));
++		val = SUN50I_FBD_BLK_SIZE_HEIGHT(blk_rows);
+ 		val |= SUN50I_FBD_BLK_SIZE_WIDTH(DIV_ROUND_UP(src_w, 16));
+ 		regmap_write(layer->regs, SUN50I_FBD_BLK_SIZE(base), val);
+ 
+@@ -721,6 +754,7 @@
+ 	cache->crop_y = state->src.y1 >> 16;
+ 	cache->mode_key = key;
+ 	cache->bg_color = afbc_bg_color;
++	cache->blk_rows = blk_rows;
+ 	cache->valid = true;
+ 	}
+ 
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+@@ -279,6 +279,7 @@
+ 	u32		ctl;
+ 	unsigned int	crop_x;
+ 	unsigned int	crop_y;
++	unsigned int	blk_rows;
+ 	bool		valid;
+ 	/* Programmation differee de l'adresse au debut du vblank. */
+ 	struct sun8i_layer *layer;
