@@ -204,8 +204,13 @@ let
       # Patches de cette couche retenus pour le profil `media`, dans l'ordre
       # mesuré. Audit du 2026-11-30 sur l'arbre 7.3.6 + 743 patches Armbian,
       # appliqués en séquence : 9 des 12 patches vendor passent.
-      #  - `sunxi-7.0-veille/0001` (watchdog stop on suspend) est **upstream**
-      #    en 7.3.6 : `sunxi_wdt_pm_unregister` est déjà dans `sunxi_wdt.c` ;
+      #  - `sunxi-7.0-veille/0001` (watchdog stop on suspend) n'est **pas**
+      #    upstream en 7.3.6 : mesuré le 2027-01-01 sur la base exacte de
+      #    `.28` (7.3.6 + 838 patches, 0 échec), `sunxi_wdt.c` n'a ni
+      #    `sunxi_wdt_pm_unregister` ni `WDOG_NO_PING_ON_SUSPEND`, et le
+      #    hunk #4 de la version 7.0 échoue (son `sunxi_wdt_stop()` a été
+      #    remplacé par le bloc `sunxi_wdt_is_running()`). Version rebasée
+      #    dans `sunxi-7.3-veille/0001`, `patch -p1 --dry-run --fuzz=0` ✅ ;
       #  - `sunxi-7.0-hdmi-audio/0002` vise `sound/soc/sunxi_v2/`, le pilote
       #    BSP Allwinner : il n'existe que dans la série 6.12, l'arbre
       #    mainline/Armbian n'a que `sound/soc/sunxi/`. L'audio HDMI passe par
@@ -252,6 +257,10 @@ let
         "aic8800-btlpm-guard/0005-aic8800-fdrv-cfg80211-73-suite.patch"
         "aic8800-btlpm-guard/0006-aic8800-tdls-ieee80211-73.patch"
         "sunxi-7.0-aic8800-kbuild/0001-net-wireless-wire-aic8800-sdio-into-kbuild.patch"
+        # Arrêter le compteur watchdog matériel avant la phase dpm (s2idle),
+        # sinon systemd RuntimeWatchdogSec=15s n'est plus servi et la carte
+        # redémarre ~43 s après chaque suspend logind.
+        "sunxi-7.3-veille/0001-watchdog-sunxi-stop-on-suspend.patch"
         "sunxi-7.0-veille/0002-media-rc-sunxi-cir-wake-on-ir.patch"
         "sunxi-7.0-veille/0003-watchdog-core-ignore-user-pings-while-suspended.patch"
         "sunxi-7.0-veille/0004-watchdog-core-stop-pretimeout-hrtimer-on-suspend.patch"
