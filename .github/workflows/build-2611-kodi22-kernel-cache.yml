@@ -1,0 +1,103 @@
+name: build-2611-kodi22-kernel-cache
+
+# Méthode habituelle : le gros noyau (841 patches) est construit sur runner
+# ARM natif et poussé au cache `nixelec`, puis HavenOS:spike/2611-kodi22
+# assemble le toplevel final localement en le substituant depuis le cache.
+#
+# Drv exact vérifié :
+#   nix eval --raw --override-input nixpkgs github:NixOS/nixpkgs/c8885d2a… \
+#     '…nixelec-sunxi64?ref=a7154b4#packages.aarch64-linux.kernel-sunxi64-media-afbc.drvPath'
+#   -> /nix/store/4gwk7a8gm775zq9da50ws18pg2g2wbzc-linux-7.3.6.drv
+# Sorties : kw9pls37… (out), 8372h0w8… (dev), zs9jgc3v… (modules).
+# Aucune entrée privée.
+
+on:
+  push:
+    branches: [ci/2611-kodi22-kernel-cache]
+    paths:
+      - '.github/workflows/build-2611-kodi22-kernel-cache.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NIXPKGS_2611: c8885d2a398f53541d10ffc942829889bb43c941
+  DRV: 4gwk7a8gm775zq9da50ws18pg2g2wbzc-linux-7.3.6.drv
+  OUT: kw9pls37wzqk9sdvwvxv4dmrlpnly9cy-linux-7.3.6
+  DEV: 8372h0w89gjlcsxsv3cl2lvhiqmvddpl-linux-7.3.6-dev
+  MODULES: zs9jgc3vdfam7kjqgcl898chqmw5ds28-linux-7.3.6-modules
+  CACHE: nixelec
+
+jobs:
+  build-kernel-aarch64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Disque — monter /mnt sur /nix si c'est un volume séparé
+        run: |
+          df -h / /mnt || true
+          if [ -d /mnt ] && [ "$(df --output=target /mnt | tail -1)" = "/mnt" ]; then
+            sudo mkdir -p /mnt/nix /nix
+            sudo mount --bind /mnt/nix /nix
+          fi
+          df -h /
+          echo "cpu: $(nproc) | ram: $(free -g | awk '/^Mem:/{print $2}') Go"
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            max-jobs = 4
+            cores = 0
+            extra-substituters = https://nixelec.cachix.org https://havenos.cachix.org
+            extra-trusted-public-keys = nixelec.cachix.org-1:W/JkOyH/43VZOFThQ8PFV3qqB+Uc5x+kwUramtaSMD4= havenos.cachix.org-1:L2SPVHWeT11OzM2lhqGj4Z/JG5a/zfajj0OxR4HlYr4=
+
+      - uses: cachix/cachix-action@v17
+        with:
+          name: ${{ env.CACHE }}
+          authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
+          skipPush: true
+
+      - name: Vérifier le drv exact
+        run: |
+          set -euo pipefail
+          got=$(nix eval --raw --override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_2611}" \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc.drvPath)
+          echo "drv: $got"
+          test "$got" = "/nix/store/${DRV}"
+
+      - name: Build noyau 26.11-kodi22 (841 patches, ARM natif)
+        id: build
+        run: |
+          set -euo pipefail
+          s=$(date +%s)
+          out=$(nix build -L --no-link --print-out-paths \
+            --override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_2611}" \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc)
+          d=$(( $(date +%s) - s ))
+          echo "| noyau 26.11-kodi22 | ${d}s |" >> "$GITHUB_STEP_SUMMARY"
+          echo "out=$out" >> "$GITHUB_STEP_SUMMARY"
+          df -h /nix >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publier out + dev + modules au cache et vérifier
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          paths=$(nix path-info -r \
+            --override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_2611}" \
+            .#packages.aarch64-linux.kernel-sunxi64-media-afbc \
+            "/nix/store/${DEV}" "/nix/store/${MODULES}")
+          cachix push "$CACHE" $paths
+          for h in "${OUT:0:32}" "${DEV:0:32}" "${MODULES:0:32}"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/${h}.narinfo")
+            echo "narinfo ${h} : HTTP $code"
+            test "$code" = "200"
+          done
