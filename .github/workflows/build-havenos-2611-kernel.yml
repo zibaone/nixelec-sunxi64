@@ -65,19 +65,18 @@ jobs:
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
           skipPush: true
 
-      - name: Matérialiser les inputDrvs puis enregistrer le drv exact
+      - name: Enregistrer les 763 drvs du closure puis le drv exact
         run: |
           set -euo pipefail
-          # `nix derivation add` exige que les inputDrvs soient déjà dans le
-          # store ; les récupérer depuis les caches binaires (les .drv y sont
-          # publiés) avant l'enregistrement.
-          python3 -c 'import json;d=json.load(open("ci/kernels/'"$DRV"'.json"));print("\n".join("/nix/store/"+x for x in d["inputs"]["drvs"]))' > /tmp/input-drvs.txt
-          while read -r dep; do
-            [ -n "$dep" ] || continue
-            for cache in https://cache.nixos.org https://nixelec.cachix.org https://havenos.cachix.org; do
-              if nix copy --from "$cache" --derivation --no-check-sigs "$dep" >/dev/null 2>&1; then break; fi
-            done
-          done < /tmp/input-drvs.txt
+          # `nix derivation add` exige que tous les inputDrvs (transitifs)
+          # soient déjà dans le store ; le JSONL est trié en ordre
+          # topologique (dépendances d'abord), sans entrée privée.
+          n=0
+          while read -r line; do
+            printf '%s\n' "$line" | nix derivation add >/dev/null
+            n=$((n + 1))
+          done < ci/kernels/${DRV%.drv}-drv-closure.jsonl
+          echo "drvs enregistrés : $n"
           got=$(nix derivation add < "ci/kernels/${DRV}.json")
           echo "drv: $got"
           test "$got" = "/nix/store/${DRV}"
