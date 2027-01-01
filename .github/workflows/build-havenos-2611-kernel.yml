@@ -68,6 +68,9 @@ jobs:
       - name: Enregistrer les 763 drvs du closure puis le drv exact
         run: |
           set -euo pipefail
+          python3 ci/kernels/fetch-input-srcs.py \
+            "ci/kernels/${DRV%.drv}-drv-closure.jsonl" \
+            "ci/kernels/${DRV}.json"
           # `nix derivation add` exige que tous les inputDrvs (transitifs)
           # soient déjà dans le store ; le JSONL est trié en ordre
           # topologique (dépendances d'abord), sans entrée privée.
