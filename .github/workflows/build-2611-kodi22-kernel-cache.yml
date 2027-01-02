@@ -1,15 +1,25 @@
 name: build-2611-kodi22-kernel-cache
 
-# Méthode habituelle : le gros noyau (841 patches) est construit sur runner
-# ARM natif et poussé au cache `nixelec`, puis HavenOS:spike/2611-kodi22
-# assemble le toplevel final localement en le substituant depuis le cache.
+# Méthode habituelle : les gros noyaux (841 / 841 / 772 patches) sont construits
+# sur runner ARM natif et poussés au cache `nixelec`, puis HavenOS:spike/2611-kodi22
+# assemble les toplevels finaux localement en les substituant depuis le cache.
 #
-# Drv exact vérifié :
-#   nix eval --raw --override-input nixpkgs github:NixOS/nixpkgs/c8885d2a… \
-#     '…nixelec-sunxi64?ref=a7154b4#packages.aarch64-linux.kernel-sunxi64-media-afbc.drvPath'
-#   -> /nix/store/4gwk7a8gm775zq9da50ws18pg2g2wbzc-linux-7.3.6.drv
-# Sorties : kw9pls37… (out), 8372h0w8… (dev), zs9jgc3v… (modules).
-# Aucune entrée privée.
+# Parité de cache vérifiée avec HavenOS:spike/2611-kodi22 (5bfba7f), qui épingle
+# nixpkgs c8885d2a…, nixbian a9cec543…, v4l2request 001fdd0… et nixelec a7154b4…
+# (cette branche = a7154b4 + ce workflow). Les trois surcharges d'entrées ci-dessous
+# reproduisent exactement les drvs des trois variantes :
+#
+#   orangepizero3-edge-kodi       → kernel-sunxi64-media-afbc
+#     4gwk7a8gm… : out kw9pls37…, dev 8372h0w8…, modules zs9jgc3v…
+#   h96-max-h618-edge-kodi-2      → kernel-sunxi64-media-afbc-aic8800
+#     i647f2i2… : out b8jhn593…, dev 4piq97ym…, modules 63vv7kk8…
+#   transpeed-8k618-t-edge-kodi   → noyau de famille `measured` (nixosConfigurations.transpeed-8k618-t)
+#     zw0gz642… : out 2ii8qygj…, dev d9zljs9f…, modules d22r9q21…
+#
+# Les modules WiFi (aic8800_bsp / aic8800_fdrv de la variante H96 #2) sont
+# produits dans la sortie `modules` du noyau ; le push de la fermeture complète
+# des trois noyaux couvre aussi tout module WiFi externe présent dans leur
+# closure. Aucune entrée privée.
 
 on:
   push:
@@ -27,16 +37,33 @@ permissions:
 
 env:
   NIXPKGS_2611: c8885d2a398f53541d10ffc942829889bb43c941
-  DRV: 4gwk7a8gm775zq9da50ws18pg2g2wbzc-linux-7.3.6.drv
-  OUT: kw9pls37wzqk9sdvwvxv4dmrlpnly9cy-linux-7.3.6
-  DEV: 8372h0w89gjlcsxsv3cl2lvhiqmvddpl-linux-7.3.6-dev
-  MODULES: zs9jgc3vdfam7kjqgcl898chqmw5ds28-linux-7.3.6-modules
+  NIXBIAN_2611: a9cec543e6706a51ecaeef73bb734953f11221ed
+  V4L2REQUEST_2611: 001fdd0a56c8e805cb98aa5da5eae1b4e5123749
   CACHE: nixelec
 
+  ZERO3_ATTR: .#packages.aarch64-linux.kernel-sunxi64-media-afbc
+  H96_ATTR: .#packages.aarch64-linux.kernel-sunxi64-media-afbc-aic8800
+  TRANSPEED_ATTR: .#nixosConfigurations.transpeed-8k618-t.config.boot.kernelPackages.kernel
+
+  DRV_ZERO3: 4gwk7a8gm775zq9da50ws18pg2g2wbzc-linux-7.3.6.drv
+  OUT_ZERO3: kw9pls37wzqk9sdvwvxv4dmrlpnly9cy-linux-7.3.6
+  DEV_ZERO3: 8372h0w89gjlcsxsv3cl2lvhiqmvddpl-linux-7.3.6-dev
+  MODULES_ZERO3: zs9jgc3vdfam7kjqgcl898chqmw5ds28-linux-7.3.6-modules
+
+  DRV_H96: i647f2i2gsdlsbd8rwqhvrsr3fdnkbbi-linux-7.3.6.drv
+  OUT_H96: b8jhn593wbr8dbg6z45wqsll1gc4vi14-linux-7.3.6
+  DEV_H96: 4piq97ym520gg8ldy7rpn7fmrkgk2ic2-linux-7.3.6-dev
+  MODULES_H96: 63vv7kk89dygvjznmn3hasyrlw4v3a0j-linux-7.3.6-modules
+
+  DRV_TRANSPEED: zw0gz642ydng2qziqsmgynrnnc5da27x-linux-7.3.6.drv
+  OUT_TRANSPEED: 2ii8qygjhbw1kryjf0lj5raviiqsc6xw-linux-7.3.6
+  DEV_TRANSPEED: d9zljs9f5cy8vs57f3966ip3n0wc31v0-linux-7.3.6-dev
+  MODULES_TRANSPEED: d22r9q21b9a0j2xg8qlwi8dgnq4xv1v6-linux-7.3.6-modules
+
 jobs:
-  build-kernel-aarch64:
+  build-kernels-aarch64:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
 
@@ -65,39 +92,65 @@ jobs:
           authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
           skipPush: true
 
-      - name: Vérifier le drv exact
+      - name: Vérifier la parité exacte des 3 drvs avec HavenOS
         run: |
           set -euo pipefail
-          got=$(nix eval --raw --override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_2611}" \
-            .#packages.aarch64-linux.kernel-sunxi64-media-afbc.drvPath)
-          echo "drv: $got"
-          test "$got" = "/nix/store/${DRV}"
+          OVERRIDES="--override-input nixpkgs github:NixOS/nixpkgs/${NIXPKGS_2611} --override-input nixbian github:zibaone/nixbian/${NIXBIAN_2611} --override-input v4l2request github:zibaone/nix-v4l2-request/${V4L2REQUEST_2611}"
+          echo "| variante | drv | out | dev | modules |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          check() {
+            local name="$1" attr="$2" drv="$3" out="$4" dev="$5" modules="$6"
+            local got
+            got=$(nix eval --raw $OVERRIDES "${attr}.drvPath")
+            echo "${name}: ${got} (attendu /nix/store/${drv})"
+            test "$got" = "/nix/store/${drv}"
+            local dobj dout ddev dmods
+            dobj=$(nix derivation show "/nix/store/${drv}")
+            dout=$(echo "$dobj" | jq -r --arg h "${drv}" '.derivations[$h].outputs.out.path')
+            ddev=$(echo "$dobj" | jq -r --arg h "${drv}" '.derivations[$h].outputs.dev.path')
+            dmods=$(echo "$dobj" | jq -r --arg h "${drv}" '.derivations[$h].outputs.modules.path')
+            test "/nix/store/$dout" = "/nix/store/${out}"
+            test "/nix/store/$ddev" = "/nix/store/${dev}"
+            test "/nix/store/$dmods" = "/nix/store/${modules}"
+            echo "| ${name} | ${drv} | ${out:0:32} | ${dev:0:32} | ${modules:0:32} |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          check "orangepizero3-edge-kodi" "$ZERO3_ATTR" "$DRV_ZERO3" "$OUT_ZERO3" "$DEV_ZERO3" "$MODULES_ZERO3"
+          check "h96-max-h618-edge-kodi-2" "$H96_ATTR" "$DRV_H96" "$OUT_H96" "$DEV_H96" "$MODULES_H96"
+          check "transpeed-8k618-t-edge-kodi" "$TRANSPEED_ATTR" "$DRV_TRANSPEED" "$OUT_TRANSPEED" "$DEV_TRANSPEED" "$MODULES_TRANSPEED"
 
-      - name: Build noyau 26.11-kodi22 (841 patches, ARM natif)
+      - name: Build des 3 noyaux 26.11-kodi22 (ARM natif)
         id: build
         run: |
           set -euo pipefail
+          OVERRIDES="--override-input nixpkgs github:NixOS/nixpkgs/${NIXPKGS_2611} --override-input nixbian github:zibaone/nixbian/${NIXBIAN_2611} --override-input v4l2request github:zibaone/nix-v4l2-request/${V4L2REQUEST_2611}"
           s=$(date +%s)
-          out=$(nix build -L --no-link --print-out-paths \
-            --override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_2611}" \
-            .#packages.aarch64-linux.kernel-sunxi64-media-afbc)
+          nix build -L --no-link --print-out-paths $OVERRIDES \
+            "$ZERO3_ATTR" "${ZERO3_ATTR}^dev" "${ZERO3_ATTR}^modules" \
+            "$H96_ATTR" "${H96_ATTR}^dev" "${H96_ATTR}^modules" \
+            "$TRANSPEED_ATTR" "${TRANSPEED_ATTR}^dev" "${TRANSPEED_ATTR}^modules"
           d=$(( $(date +%s) - s ))
-          echo "| noyau 26.11-kodi22 | ${d}s |" >> "$GITHUB_STEP_SUMMARY"
-          echo "out=$out" >> "$GITHUB_STEP_SUMMARY"
+          echo "| 3 noyaux 26.11-kodi22 (out + dev + modules) | ${d}s |" >> "$GITHUB_STEP_SUMMARY"
           df -h /nix >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publier out + dev + modules au cache et vérifier
+      - name: Publier les fermetures au cache et vérifier les 9 narinfo
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
           set -euo pipefail
-          paths=$(nix path-info -r \
-            --override-input nixpkgs "github:NixOS/nixpkgs/${NIXPKGS_2611}" \
-            .#packages.aarch64-linux.kernel-sunxi64-media-afbc \
-            "/nix/store/${DEV}" "/nix/store/${MODULES}")
+          OVERRIDES="--override-input nixpkgs github:NixOS/nixpkgs/${NIXPKGS_2611} --override-input nixbian github:zibaone/nixbian/${NIXBIAN_2611} --override-input v4l2request github:zibaone/nix-v4l2-request/${V4L2REQUEST_2611}"
+          paths=$(nix path-info -r $OVERRIDES \
+            "$ZERO3_ATTR" "$H96_ATTR" "$TRANSPEED_ATTR" \
+            "/nix/store/${DEV_ZERO3}" "/nix/store/${MODULES_ZERO3}" \
+            "/nix/store/${DEV_H96}" "/nix/store/${MODULES_H96}" \
+            "/nix/store/${DEV_TRANSPEED}" "/nix/store/${MODULES_TRANSPEED}" \
+            | sort -u)
+          echo "chemins à pousser : $(echo "$paths" | wc -l)"
           cachix push "$CACHE" $paths
-          for h in "${OUT:0:32}" "${DEV:0:32}" "${MODULES:0:32}"; do
+          for h in \
+            "${OUT_ZERO3:0:32}" "${DEV_ZERO3:0:32}" "${MODULES_ZERO3:0:32}" \
+            "${OUT_H96:0:32}" "${DEV_H96:0:32}" "${MODULES_H96:0:32}" \
+            "${OUT_TRANSPEED:0:32}" "${DEV_TRANSPEED:0:32}" "${MODULES_TRANSPEED:0:32}"; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://${CACHE}.cachix.org/${h}.narinfo")
-            echo "narinfo ${h} : HTTP $code"
+            echo "narinfo ${h} : HTTP $code" | tee -a "$GITHUB_STEP_SUMMARY"
             test "$code" = "200"
           done
